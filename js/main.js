@@ -26,6 +26,7 @@ function zaehleAlle() {
   return summe;
 }
 const SVG = {
+  korb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8l1.6 2.3 2.7-.7.7 2.7 2.6 1-.9 2.6 1.8 2.1-2.2 1.7.3 2.8-2.8.2-1.2 2.5-2.5-1.2L12 21.2l-1.6-2.3-2.7.7-.7-2.7-2.6-1 .9-2.6L3.5 11l2.2-1.7-.3-2.8 2.8-.2 1.2-2.5 2.5 1.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   lupe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -82,7 +83,9 @@ function zeichneSeite() {
     <label class="suche">${SVG.lupe}<input type="search" id="suche" placeholder="Suchen" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label>
     <div class="side-kopf" data-ziel="oben"><span>Ordner</span><button class="rund" data-a="neuer-ordner" aria-label="Neuer Ordner" title="Neuer Ordner">${SVG.plus}</button></div>
     <nav class="baum" role="tree" aria-label="Ordner">${zeilen.join('')}</nav>
+    <button class="papierkorb-zeile${art === 'papierkorb' ? ' aktiv' : ''}" data-a="papierkorb">${SVG.korb}<span>Papierkorb</span><span class="anz" id="korb-anz" hidden></span></button>
     <button class="sync-zeile" id="sync-zeile" data-a="einstellungen" hidden></button>`;
+  store.papierkorb().then(l => { const a = document.getElementById('korb-anz'); if (a) { a.hidden = !l.length; a.textContent = l.length; } }).catch(() => {});
   zeigeSync();
 }
 
@@ -116,6 +119,7 @@ side.addEventListener('click', async e => {
     merkeOffen(); zeichneSeite(); return;
   }
   if (a === 'einstellungen') { schliesseSeite(); return geh('#/einstellungen'); }
+  if (a === 'papierkorb') { schliesseSeite(); return geh('#/papierkorb'); }
   if (a === 'neuer-ordner') return neuerOrdner(null);
   const z = e.target.closest('[data-ordner]');
   if (z) { schliesseSeite(); geh('#/ordner/' + z.dataset.ordner); }
@@ -240,6 +244,43 @@ async function nachUpdateSuchen() {
   hinweis('Suche nach Update …');
   try { await swReg.update(); } catch { return ui.meldung('Keine Verbindung. Bitte später nochmal versuchen.'); }
   setTimeout(() => { if (!updateBereit && !swReg.installing && !swReg.waiting) ui.meldung(`Du hast die neueste Version (${VERSION}).`); }, 2500);
+}
+
+// ---------- Papierkorb ----------
+async function zeichnePapierkorb() {
+  const liste = await store.papierkorb();
+  const tage = e => Math.max(0, 30 - Math.floor((Date.now() - e.am) / 86400000));
+  main.innerHTML = kopf('<span>Papierkorb</span>', liste.length ? '<button class="knopf klein" data-a="korb-leeren">Papierkorb leeren</button>' : '') +
+    `<h1>${SVG.korb}<span>Papierkorb</span></h1>
+    <p class="unterzeile">Gelöschte Ordner und Notizen bleiben 30 Tage hier, mit allen PDFs, Fotos und Handschrift.</p>
+    ${liste.length ? `<section class="korb-liste">${liste.map(e => `<div class="korb-eintrag" data-korb="${e.id}">
+      ${e.art === 'ordner' ? ordnerSymbol('#8a8687', 30) : '<span class="zieh-blatt"></span>'}
+      <div class="korb-text"><b>${esc(e.name)}</b><span>${e.art === 'ordner' ? `Ordner · ${e.notizen} Notiz${e.notizen === 1 ? '' : 'en'}${e.ordner ? ` · ${e.ordner} Unterordner` : ''}` : 'Notiz'} · gelöscht am ${datum(e.am)} · noch ${tage(e)} Tage</span></div>
+      <button class="knopf klein primaer" data-a="korb-zurueck">Wiederherstellen</button>
+      <button class="rund klein" data-a="korb-weg" aria-label="Endgültig löschen" title="Endgültig löschen">${SVG.korb}</button>
+    </div>`).join('')}</section>` : '<p class="leer">Der Papierkorb ist leer.</p>'}`;
+}
+async function ausPapierkorb(eintragId) {
+  try {
+    const r = await store.wiederherstellen(eintragId);
+    hinweis(`„${r.name}“ ist wieder da`);
+    if (r.art === 'ordner') { offen.add(store.folder(r.id).parentId); merkeOffen(); return geh('#/ordner/' + r.id); }
+    return geh('#/ordner/' + r.ordnerId);
+  } catch (err) { ui.meldung(err.message || String(err)); }
+}
+// Hinweis mit "Rückgängig" direkt nach dem Löschen
+function angebotRueckgaengig(text, eintragId) {
+  let t = document.getElementById('rueckgaengig');
+  if (!t) {
+    t = document.createElement('div'); t.id = 'rueckgaengig'; t.setAttribute('role', 'status');
+    t.innerHTML = '<span></span><button>Rückgängig</button>';
+    document.body.append(t);
+  }
+  t.querySelector('span').textContent = text;
+  t.querySelector('button').onclick = () => { t.classList.remove('sichtbar'); ausPapierkorb(eintragId); };
+  t.classList.add('sichtbar');
+  clearTimeout(t.uhr);
+  t.uhr = setTimeout(() => t.classList.remove('sichtbar'), 8000);
 }
 
 // Kurzer Hinweis unten in der Mitte
@@ -453,6 +494,16 @@ main.addEventListener('click', async e => {
     return geh('#/ordner/' + store.todoId());
   }
   if (a === 'update') return nachUpdateSuchen();
+  if (a === 'korb-zurueck') return ausPapierkorb(el.closest('[data-korb]').dataset.korb);
+  if (a === 'korb-weg') {
+    if (!await ui.bestaetige('Endgültig löschen? Das lässt sich nicht mehr rückgängig machen.', 'Endgültig löschen', true)) return;
+    await store.endgueltigLoeschen(el.closest('[data-korb]').dataset.korb); return render();
+  }
+  if (a === 'korb-leeren') {
+    if (!await ui.bestaetige('Papierkorb leeren? Alles darin wird endgültig gelöscht.', 'Leeren', true)) return;
+    for (const e of await store.papierkorb()) await store.endgueltigLoeschen(e.id);
+    return render();
+  }
   if (a === 'sync-an') return sync.anmelden();
   if (a === 'sync-ab') { if (await ui.bestaetige('Von OneDrive abmelden? Die Daten auf diesem Gerät bleiben erhalten, werden aber nicht mehr abgeglichen.', 'Abmelden')) { await sync.abmelden(); render(); } return; }
   if (a === 'sync-jetzt') { await sync.abgleichen(); return render(); }
@@ -639,10 +690,11 @@ async function ordnerMenue(knopf, id) {
   }
   if (k === 'del') {
     const { ordner, notizen } = store.folderInhalt(id);
-    const text = `Ordner „${f.name}“ löschen?` + (ordner || notizen ? ` Darin werden ${notizen} Notiz${notizen === 1 ? '' : 'en'} und ${ordner} Unterordner mit gelöscht.` : '') + ' Das lässt sich nicht rückgängig machen.';
+    const text = `Ordner „${f.name}“ löschen?` + (ordner || notizen ? ` Darin sind ${notizen} Notiz${notizen === 1 ? '' : 'en'} und ${ordner} Unterordner.` : '') + ' Er kommt 30 Tage in den Papierkorb und lässt sich von dort wiederherstellen.';
     if (!await ui.bestaetige(text, 'Löschen', true)) return;
     const eltern = f.parentId;
-    await store.deleteFolder(id);
+    const eintrag = await store.ordnerInPapierkorb(id);
+    angebotRueckgaengig(`Ordner „${f.name}“ gelöscht`, eintrag);
     return geh('#/ordner/' + (eltern || store.todoId()), true);
   }
   render();
@@ -663,8 +715,9 @@ async function notizMenue(knopf, id) {
     if (ziel) await store.moveNote(id, ziel);
   }
   if (k === 'del') {
-    if (!await ui.bestaetige(`Notiz „${n.title}“ löschen? Das lässt sich nicht rückgängig machen.`, 'Löschen', true)) return;
-    await store.deleteNote(id);
+    if (!await ui.bestaetige(`Notiz „${n.title}“ löschen? Sie kommt 30 Tage in den Papierkorb.`, 'Löschen', true)) return;
+    const eintrag = await store.notizInPapierkorb(id);
+    angebotRueckgaengig(`„${n.title}“ gelöscht`, eintrag);
   }
   render();
 }
@@ -674,6 +727,7 @@ function zeichneHaupt() {
   const { art, wert } = route();
   if (art === 'suche' && wert.trim()) return zeichneSuche(wert);
   if (art === 'einstellungen') return zeichneEinstellungen();
+  if (art === 'papierkorb') return zeichnePapierkorb();
   return zeichneOrdner(art === 'ordner' ? wert : aktuellerOrdner || store.todoId());
 }
 
@@ -701,6 +755,7 @@ function render() {
     return;
   }
   navigator.storage?.persist?.().catch(() => {});
+  store.papierkorbAufraeumen().catch(() => {});
   try { await sync.nachAnmeldung(); } catch (err) { console.warn(err); }
   store.beiAenderung(sync.geaendert);
   window.notizbuchSync = sync; // für Tests und Fehlersuche

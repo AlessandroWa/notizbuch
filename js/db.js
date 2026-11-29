@@ -1,7 +1,7 @@
 // IndexedDB: dünner Wrapper. Alle Daten liegen nur auf dem Gerät.
 const NAME = 'notizbuch';
-const VER = 1;
-export const STORES = ['folders', 'notes', 'pages', 'thumbs', 'files', 'meta'];
+const VER = 2;
+export const STORES = ['folders', 'notes', 'pages', 'thumbs', 'files', 'meta', 'papierkorb', 'papierkorbDaten'];
 
 let dbp = null;
 
@@ -18,6 +18,9 @@ function open() {
       neu('thumbs', { keyPath: 'noteId' });
       neu('files', { keyPath: 'id' });
       neu('meta', { keyPath: 'key' });
+      // Version 2: Papierkorb (Übersicht klein, Inhalte mit PDFs getrennt)
+      neu('papierkorb', { keyPath: 'id' });
+      neu('papierkorbDaten', { keyPath: 'id' });
     };
     r.onsuccess = () => {
       const d = r.result;

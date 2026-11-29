@@ -368,3 +368,93 @@ export const dateiInBenutzung = (fileId, ausser = null) =>
 export async function speichereDatei(f) { await db.put('files', f); }
 export const dateiIds = () => db.keys('files');
 export const datei = id => db.get('files', id);
+
+// ---------- Papierkorb ----------
+// Gelöschte Ordner und Notizen werden mit allem Inhalt (Seiten, PDFs, Fotos, Vorschau) aufbewahrt
+// und nach 30 Tagen endgültig entfernt. Wiederherstellen bekommt neue IDs, damit der OneDrive-Abgleich
+// sie als neu hochlädt (die alten sind dort schon als gelöscht vermerkt).
+const PAPIERKORB_TAGE = 30;
+
+async function sammle(notes) {
+  const pages = (await Promise.all(notes.flatMap(n => n.pageIds.map(id => db.get('pages', id))))).filter(Boolean);
+  const fileIds = new Set(notes.flatMap(n => n.fileIds || []));
+  for (const p of pages) { if (p.bg?.fileId) fileIds.add(p.bg.fileId); for (const o of p.objects || []) if (o.fileId) fileIds.add(o.fileId); }
+  const files = (await Promise.all([...fileIds].map(id => db.get('files', id)))).filter(Boolean);
+  const thumbs = (await Promise.all(notes.map(n => db.get('thumbs', n.id)))).filter(Boolean);
+  return { pages, files, thumbs };
+}
+
+export async function notizInPapierkorb(id) {
+  const n = note(id);
+  if (!n) return null;
+  const daten = await sammle([n]);
+  const eintrag = { id: uid(), art: 'notiz', name: n.title, am: Date.now(), ziel: n.folderId, notizen: 1, ordner: 0 };
+  await db.tx(['papierkorb', 'papierkorbDaten'], o => { o.papierkorb.put(eintrag); o.papierkorbDaten.put({ id: eintrag.id, folders: [], notes: [n], ...daten }); });
+  await deleteNote(id);
+  return eintrag.id;
+}
+
+export async function ordnerInPapierkorb(id) {
+  const f = folder(id);
+  if (!f || f.system) throw new Error('Dieser Ordner kann nicht gelöscht werden.');
+  const ids = descendants(id);
+  const folders = ids.map(folder);
+  const notes = [...state.notes.values()].filter(n => ids.includes(n.folderId));
+  const daten = await sammle(notes);
+  const eintrag = { id: uid(), art: 'ordner', name: f.name, am: Date.now(), ziel: f.parentId ?? null, notizen: notes.length, ordner: ids.length - 1 };
+  await db.tx(['papierkorb', 'papierkorbDaten'], o => { o.papierkorb.put(eintrag); o.papierkorbDaten.put({ id: eintrag.id, folders, notes, ...daten }); });
+  await deleteFolder(id);
+  return eintrag.id;
+}
+
+export async function papierkorb() {
+  return (await db.getAll('papierkorb')).sort((a, b) => b.am - a.am);
+}
+
+export async function wiederherstellen(eintragId) {
+  const e = await db.get('papierkorb', eintragId), d = await db.get('papierkorbDaten', eintragId);
+  if (!e || !d) throw new Error('Nicht mehr im Papierkorb.');
+  const karte = new Map();
+  const neu = alt => { if (alt == null) return alt; if (!karte.has(alt)) karte.set(alt, uid()); return karte.get(alt); };
+  const jetzt = Date.now();
+  const oben = d.folders[0];
+  const zielOk = e.ziel && folder(e.ziel) ? e.ziel : null;
+  const folders = d.folders.map(f => ({
+    ...f, id: neu(f.id), updatedAt: jetzt,
+    parentId: f === oben ? zielOk : neu(f.parentId),
+    ...(f === oben ? { sort: Math.max(-1, ...children(zielOk).map(x => x.sort)) + 1 } : {}),
+  }));
+  const notes = d.notes.map(n => ({
+    ...n, id: neu(n.id), syncAt: jetzt,
+    folderId: e.art === 'notiz' ? (zielOk || todoId()) : neu(n.folderId),
+    pageIds: n.pageIds.map(neu), fileIds: (n.fileIds || []).map(neu),
+  }));
+  const pages = d.pages.map(p => ({
+    ...p, id: neu(p.id), noteId: neu(p.noteId),
+    ...(p.bg ? { bg: { ...p.bg, fileId: neu(p.bg.fileId) } } : {}),
+    objects: (p.objects || []).map(o => (o.fileId ? { ...o, fileId: neu(o.fileId) } : o)),
+  }));
+  const files = d.files.map(f => ({ ...f, id: neu(f.id), noteId: neu(f.noteId) }));
+  const thumbs = d.thumbs.map(t => ({ ...t, noteId: neu(t.noteId) }));
+  await db.tx(['folders', 'notes', 'pages', 'files', 'thumbs', 'papierkorb', 'papierkorbDaten'], o => {
+    for (const x of folders) o.folders.put(x);
+    for (const x of notes) o.notes.put(x);
+    for (const x of pages) o.pages.put(x);
+    for (const x of files) o.files.put(x);
+    for (const x of thumbs) o.thumbs.put(x);
+    o.papierkorb.delete(eintragId); o.papierkorbDaten.delete(eintragId);
+  });
+  for (const x of folders) state.folders.set(x.id, x);
+  for (const x of notes) state.notes.set(x.id, x);
+  gemeldet();
+  return { art: e.art, id: e.art === 'ordner' ? folders[0].id : notes[0].id, ordnerId: e.art === 'ordner' ? folders[0].id : notes[0].folderId, name: e.name };
+}
+
+export async function endgueltigLoeschen(eintragId) {
+  await db.tx(['papierkorb', 'papierkorbDaten'], o => { o.papierkorb.delete(eintragId); o.papierkorbDaten.delete(eintragId); });
+}
+
+export async function papierkorbAufraeumen(tage = PAPIERKORB_TAGE) {
+  const grenze = Date.now() - tage * 86400000;
+  for (const e of await papierkorb()) if (e.am < grenze) await endgueltigLoeschen(e.id);
+}
