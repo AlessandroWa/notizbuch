@@ -33,7 +33,7 @@ page.on('console', m => { if (m.type() === 'error') logs.push('console: ' + m.te
 
 await page.goto(URL_);
 await page.waitForSelector('.baum-zeile');
-pruefe(await page.locator('.baum-zeile').count() === 11, 'Startordner angelegt (11)');
+pruefe(await page.locator('.baum-zeile').count() === 12, 'Startordner angelegt (12)');
 if (SHOT) await page.screenshot({ path: SHOT + '/1-start.png' });
 
 // Unterordner in "Auftrag"
@@ -146,7 +146,7 @@ await page.waitForTimeout(500);
 await ctx.setOffline(true);
 await page.reload();
 await page.waitForSelector('.baum-zeile', { timeout: 5000 });
-pruefe(await page.locator('.baum-zeile').count() >= 11, 'Startet offline');
+pruefe(await page.locator('.baum-zeile').count() >= 12, 'Startet offline');
 await ctx.setOffline(false);
 
 pruefe(logs.length === 0, 'Keine JavaScript-Fehler' + (logs.length ? ':\n  ' + logs.join('\n  ') : ''));

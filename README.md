@@ -3,7 +3,16 @@
 Persönliches Notizbuch nach dem Vorbild von Notability, für iPad mit Apple Pencil und Windows-PC.
 Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Bauplan: siehe `BAUPLAN.md`.
 
-## Stand: Version 0.5.0
+## Stand: Version 0.7.0
+
+### Neu in 0.7.0
+- Aussehen nach Entwurf B: farbige Ordner-Symbole, Anzahl je Ordner, Unterordner mit Linie, farbige Kacheln;
+  Unterordner zeigen die Farbe ihres Hauptordners (eigene Farbe möglich)
+- PDFs und Fotos in den offenen Ordner oder auf einen Ordner ziehen; Knopf „Importieren“; am PC „Öffnen mit“
+- Karten zeigen die ganze erste Seite; fehlende Vorschaubilder werden automatisch erzeugt
+- Zwei-Finger-Tipp = Rückgängig
+- Ordner per Pfeil ein-/ausklappen, auch wenn ein Unterordner offen ist
+
 
 ### Neu in 0.5.0: OneDrive-Abgleich
 - Alles wird im OneDrive-Ordner **„Notizbuch“** gespeichert: `index.json` (Ordner), `notizen/<id>.json` (je Notiz),
@@ -103,7 +112,7 @@ Reines HTML/CSS/JavaScript (ES-Module), kein Framework, kein Build. Hosting: Git
 
 ## Neue Version veröffentlichen
 1. `VERSION` in `js/util.js` **und** `sw.js` erhöhen (sonst bekommen installierte Geräte die Änderung nicht).
-2. Tests: `node test/smoke.mjs`, `node test/import.mjs`, `node test/skizze.mjs`, `node test/funktionen.mjs`, `node test/onedrive.mjs`, `node test/ziehen.mjs` (brauchen Playwright; OneDrive wird im Test nachgestellt).
+2. Tests: `node test/smoke.mjs`, `node test/import.mjs`, `node test/skizze.mjs`, `node test/funktionen.mjs`, `node test/onedrive.mjs`, `node test/ziehen.mjs`, `node test/oberflaeche.mjs` (brauchen Playwright; OneDrive wird im Test nachgestellt).
 3. Auf GitHub pushen; GitHub Pages veröffentlicht automatisch.
 
 ## Lokal starten

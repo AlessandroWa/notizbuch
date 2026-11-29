@@ -12,20 +12,31 @@ export const beiAenderung = fn => { aenderung = fn; };
 const gemeldet = () => { try { aenderung(); } catch { /* egal */ } };
 const stempel = n => ({ ...n, syncAt: Date.now() });
 
-// Gedämpfte Ordnerfarben (passend zum Anthrazit des Logos)
-export const FARBEN = ['#5f8f97', '#8a8687', '#6f8f6a', '#647d99', '#857597', '#9c6b78',
-  '#b58a91', '#a8645b', '#bb8c62', '#bba567', '#8c7564', '#5d666e'];
-// Frühere, kräftige Farben (Version 0.1/0.2) werden beim Start auf die gedämpften umgestellt.
-const ALTE_FARBEN = ['#0e8fa3', '#5b6270', '#2e9d3a', '#1f5fd6', '#7b3fc4', '#c2185b',
-  '#e91e63', '#e53935', '#f57c00', '#f2b705', '#795548', '#37474f'];
-
-const [PETROL, GRAU, GRUEN, , , BEERE, ROSE, ZIEGEL, OCKER, , , SCHIEFER] = FARBEN;
+// Ordnerfarben (Entwurf B): klar unterscheidbar, aber nicht grell
+export const FARBEN = ['#2a9d8f', '#3a7bd5', '#e09f3e', '#6a994e', '#2bb3c0', '#d1495b',
+  '#8e7dbe', '#8d6e63', '#e76f51', '#f4a261', '#577590', '#b5838d'];
+const [TUERKIS, BLAU, ORANGE, GRUEN, AQUA, ROT, LILA, BRAUN, TERRAKOTTA, APRICOT, SCHIEFER, ALTROSA] = FARBEN;
+// Frühere Farbsätze (0.1–0.2 kräftig, 0.3–0.6 gedämpft), werden einmalig umgestellt
+const FRUEHER = [['#0e8fa3', '#5b6270', '#2e9d3a', '#1f5fd6', '#7b3fc4', '#c2185b', '#e91e63', '#e53935', '#f57c00', '#f2b705', '#795548', '#37474f'],
+  ['#5f8f97', '#8a8687', '#6f8f6a', '#647d99', '#857597', '#9c6b78', '#b58a91', '#a8645b', '#bb8c62', '#bba567', '#8c7564', '#5d666e']];
+const NACH_INDEX = [TUERKIS, SCHIEFER, GRUEN, BLAU, LILA, ROT, ALTROSA, TERRAKOTTA, APRICOT, ORANGE, BRAUN, SCHIEFER];
+const NACH_NAME = {
+  'to do': TUERKIS, auftrag: BLAU, offen: ORANGE, 'abgeschlossene bv': GRUEN, whirlpools: AQUA, 'team-meeting': ROT,
+  formulare: LILA, ablage: BRAUN, ausstellung: TERRAKOTTA, mitarbeiter: APRICOT, privat: SCHIEFER, ecommerce: ALTROSA,
+};
 export const START_NAMEN = () => START.map(s => s[0]);
 const START = [
-  ['To Do', PETROL, 'todo'], ['Auftrag', GRAU], ['Offen', GRAU], ['Abgeschlossene BV', GRAU],
-  ['Whirlpools', BEERE], ['Team-Meeting', ROSE], ['Ablage', GRUEN], ['Ausstellung', ZIEGEL],
-  ['Mitarbeiter', OCKER], ['Privat', SCHIEFER], ['Ecommerce', GRAU],
+  ['To Do', TUERKIS, 'todo'], ['Auftrag', BLAU], ['Offen', ORANGE], ['Abgeschlossene BV', GRUEN],
+  ['Whirlpools', AQUA], ['Team-Meeting', ROT], ['Formulare', LILA], ['Ablage', BRAUN], ['Ausstellung', TERRAKOTTA],
+  ['Mitarbeiter', APRICOT], ['Privat', SCHIEFER], ['Ecommerce', ALTROSA],
 ];
+
+// Anzeigefarbe: Unterordner zeigen die Farbe ihres Hauptordners, außer man hat ihnen selbst eine gegeben
+export function farbe(f) {
+  if (!f) return SCHIEFER;
+  if (!f.parentId || f.eigeneFarbe) return f.color;
+  return farbe(folder(f.parentId));
+}
 
 export async function init() {
   let [folders, notes, schema, geloescht] = await Promise.all([db.getAll('folders'), db.getAll('notes'), db.get('meta', 'schema'), db.get('meta', 'geloescht')]);
@@ -40,10 +51,15 @@ export async function init() {
       o.meta.put({ key: 'schema', value: 1 });
     });
   }
-  const umstellen = folders.filter(f => ALTE_FARBEN.includes(f.color));
-  if (umstellen.length) {
-    for (const f of umstellen) f.color = FARBEN[ALTE_FARBEN.indexOf(f.color)];
-    await db.tx(['folders'], o => { for (const f of umstellen) o.folders.put(f); });
+  // Einmalig auf die neuen Farben umstellen (Hauptordner nach Namen, sonst nach früherem Farbton)
+  if (!(await db.get('meta', 'farben2'))) {
+    const jetzt = Date.now();
+    for (const f of folders) {
+      const alt = FRUEHER.map(l => l.indexOf(f.color)).find(i => i >= 0);
+      const neu = (!f.parentId && NACH_NAME[f.name.toLocaleLowerCase('de')]) || (alt !== undefined ? NACH_INDEX[alt] : null);
+      if (neu && neu !== f.color) { f.color = neu; f.updatedAt = jetzt; }
+    }
+    await db.tx(['folders', 'meta'], o => { for (const f of folders) o.folders.put(f); o.meta.put({ key: 'farben2', value: 1 }); });
   }
   state.folders = new Map(folders.map(f => [f.id, f]));
   state.notes = new Map(notes.map(n => [n.id, n]));
@@ -247,6 +263,20 @@ export async function createPdfNote({ folderId, title, blob, seiten, datum = Dat
   state.notes.set(n.id, n);
   gemeldet();
   return { note: n, pages };
+}
+
+// Notiz aus einem Foto: eine Seite im Seitenverhältnis des Fotos, das Foto füllt die Seite.
+export async function createBildNote({ folderId, title, blob, bw, bh, datum = Date.now() }) {
+  const n = { id: uid(), folderId, title, pageIds: [], fileIds: [], createdAt: datum, updatedAt: datum, syncAt: Date.now() };
+  const file = { id: uid(), noteId: n.id, name: title + '.jpg', type: blob.type || 'image/jpeg', blob };
+  n.fileIds.push(file.id);
+  const h = Math.round(PAGE_W * bh / bw);
+  const page = { ...newPage(n.id, 'blanko'), h, objects: [{ id: uid(), typ: 'bild', fileId: file.id, x: PAGE_W / 2, y: h / 2, w: PAGE_W, h, rot: 0, spiegel: false }] };
+  n.pageIds = [page.id];
+  await db.tx(['notes', 'pages', 'files'], o => { o.files.put(file); o.pages.put(page); o.notes.put(n); });
+  state.notes.set(n.id, n);
+  gemeldet();
+  return { note: n, pages: [page] };
 }
 
 // Ordnerpfad unter "parentId" finden oder anlegen (Namen ohne Rücksicht auf Groß/Klein).

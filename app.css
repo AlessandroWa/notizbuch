@@ -217,3 +217,49 @@ body.zieht, body.zieht * { cursor: grabbing !important; }
 .auswahl-leiste button { height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 600; white-space: nowrap; }
 .auswahl-leiste .primaer { background: var(--akz); color: var(--akz-text); }
 .knopf.klein { height: 40px; padding: 0 14px; font-size: 15px; }
+
+/* ================= Aussehen nach Entwurf B (farbige Ordner) ================= */
+.osym { flex: none; display: block; }
+.side .baum-zeile { gap: 12px; min-height: 46px; padding: 0 6px 0 10px; font-size: 17px; }
+.side .baum-zeile.unter { min-height: 40px; font-size: 16px; margin-left: calc(20px + (var(--tiefe) - 1) * 18px); padding-left: 12px;
+  border-left: 1.5px solid rgba(255,255,255,.16); border-radius: 0 10px 10px 0; }
+.side .baum-zeile.aktiv { background: color-mix(in srgb, var(--farbe) 24%, transparent); box-shadow: inset 4px 0 0 var(--farbe); font-weight: 700; }
+.side .baum-zeile.unter.aktiv { box-shadow: inset 3px 0 0 var(--farbe); }
+.baum-zeile .anz { flex: none; font-size: 12px; font-weight: 500; color: #dcd9da; background: rgba(255,255,255,.1); padding: 2px 8px; border-radius: 10px; }
+.chev-platz { width: 0; }
+.side-kopf { text-transform: uppercase; font-size: 12px; letter-spacing: .12em; }
+.suche { background: rgba(255,255,255,.07); border-color: transparent; }
+
+h1 { display: flex; align-items: center; gap: 14px; margin: 10px 0 2px; }
+h1 .osym { width: 44px; height: 44px; }
+.unterzeile { color: var(--mute); margin: 0 0 22px 58px; }
+.abschnitt { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--mute); font-weight: 600; margin: 0 0 10px; }
+.kacheln { gap: 14px; margin-bottom: 28px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.kachel { min-height: 120px; padding: 14px; gap: 4px; border-radius: 14px;
+  background: color-mix(in srgb, var(--farbe) 15%, var(--bg)); border: 1.5px solid color-mix(in srgb, var(--farbe) 55%, transparent); }
+.kachel:hover { border-color: var(--farbe); }
+.kachel .osym { margin-bottom: 6px; width: 34px; height: 34px; }
+.side .baum-zeile .osym { width: 22px; height: 22px; }
+.side .baum-zeile.unter .osym { width: 18px; height: 18px; }
+.kachel b { font-size: 16px; }
+.kachel span:last-child { font-size: 13px; }
+.karten { gap: 18px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.karte { border-radius: 14px; }
+/* ganze erste Seite zeigen, Hoch- und Querformat eingepasst */
+.karte-bild { aspect-ratio: 4 / 5; background: #e6e4e2; display: grid; place-items: center; padding: 8px; }
+.karte-bild img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
+.karte-fuss { padding: 10px 4px 12px 14px; }
+.karte-text b { font-size: 15px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.karte-text span { font-size: 12.5px; display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.karte-text span i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.knopf.klein { display: inline-flex; align-items: center; gap: 6px; border-radius: 21px; }
+.knopf.klein svg { width: 18px; height: 18px; }
+.neu { background: var(--akz); color: var(--akz-text); height: 44px; font-size: 16px; padding: 0 18px 0 14px; border-radius: 22px; }
+.kopf .rund { border: 1.5px solid var(--rand); }
+
+/* Dateien hereinziehen */
+.datei-ziel { outline: 3px dashed var(--text); outline-offset: -3px; }
+#main.datei-ziel::after { content: 'Hier ablegen → „' attr(data-zielname) '“'; position: fixed; left: 50%; bottom: calc(30px + var(--sb)); transform: translateX(-50%);
+  background: var(--menue); border: 1px solid var(--rand2); padding: 12px 20px; border-radius: 14px; font-weight: 600; z-index: 70; pointer-events: none; }
+.side .baum-zeile.datei-ziel { background: color-mix(in srgb, var(--farbe) 35%, transparent); outline-color: var(--farbe); }
+@media (max-width: 760px) { .kopf-knoepfe .knopf.klein span { display: none; } }

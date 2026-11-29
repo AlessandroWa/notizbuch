@@ -115,6 +115,17 @@ await warte();
 ({ ps } = await seiten());
 pruefe(ps[0].strokes.length === anzahl, 'Lasso: Rückgängig');
 
+// 6b. Zwei-Finger-Tipp = Rückgängig
+await page.click('[data-tool=pen]');
+await ev([['pointerdown', 'pen', 9, b.x + 300, b.y + 500], ...Array.from({ length: 10 }, (_, i) => ['pointermove', 'pen', 9, b.x + 300 + i * 10, b.y + 500]), ['pointerup', 'pen', 9, b.x + 400, b.y + 500]]);
+await warte();
+({ ps } = await seiten());
+const mitStrich = ps[0].strokes.length;
+await ev([['pointerdown', 'touch', 41, 500, 500], ['pointerdown', 'touch', 42, 600, 500], ['pointerup', 'touch', 41, 500, 500], ['pointerup', 'touch', 42, 600, 500]]);
+await warte();
+({ ps } = await seiten());
+pruefe(ps[0].strokes.length === mitStrich - 1 && await page.locator('.ed-zoom').isHidden(), 'Zwei-Finger-Tipp nimmt den letzten Strich zurück (ohne Zoom)');
+
 // 7. Zoomen mit zwei Fingern
 await page.click('[data-tool=pen]');
 await ev([['pointerdown', 'touch', 21, 500, 500], ['pointerdown', 'touch', 22, 600, 500],

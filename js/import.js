@@ -5,7 +5,22 @@ import { seitenInfo } from './pdf.js';
 import { makeThumb } from './vorschau.js';
 
 const istPdf = n => /\.pdf$/i.test(n);
-const ohneEndung = n => n.replace(/\.pdf$/i, '');
+const istBild = d => /^image\//.test(d.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(d.name || '');
+
+// Foto verkleinern (max. 2000 px) und als JPEG speichern
+async function verkleinere(blob) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  const jpg = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  const erg = { blob: jpg, bw: c.width, bh: c.height };
+  c.width = c.height = 0;
+  return erg;
+}
+const ohneEndung = n => n.replace(/\.(pdf|jpe?g|png|heic|heif|webp|gif)$/i, '');
 const versteckt = teile => teile.some(t => t.startsWith('.') || t === '__MACOSX');
 
 // Wie viele Ordner-Ebenen oben sind nur "Hülle" (z. B. "OneDrive_1_21-11-2026/Notability/")?
@@ -67,9 +82,11 @@ export async function importiere(dateien, zielOrdner, melde) {
       }
     } else if (istPdf(d.name) || d.type === 'application/pdf') {
       auftraege.push({ pfad: null, titel: ohneEndung(d.name.normalize('NFC')), datum: d.lastModified || Date.now(), quelle: null, blob: async () => d });
+    } else if (istBild(d)) {
+      auftraege.push({ pfad: null, bild: true, titel: ohneEndung((d.name || 'Foto').normalize('NFC')), datum: d.lastModified || Date.now(), quelle: null, blob: async () => d });
     }
   }
-  if (!auftraege.length) throw new Error('Keine PDF-Dateien gefunden.');
+  if (!auftraege.length) throw new Error('Keine PDFs oder Fotos gefunden.');
   return verarbeite(auftraege, zielOrdner, melde);
 }
 
@@ -107,6 +124,14 @@ async function verarbeite(auftraege, zielOrdner, melde) {
     try {
       const folderId = a.pfad ? await zielFuer(a.pfad, orte) : zielOrdner;
       const blob = await a.blob();
+      if (a.bild) {
+        const b = await verkleinere(blob);
+        const { note, pages } = await store.createBildNote({ folderId, title: a.titel, blob: b.blob, bw: b.bw, bh: b.bh, datum: a.datum });
+        await store.saveThumb(note.id, await makeThumb(pages[0]));
+        erg.letzte = note.id; erg.notizen++;
+        erg.neu.push(a.titel);
+        continue;
+      }
       const { seiten, doc } = await seitenInfo(blob);
       try {
         const { note, pages } = await store.createPdfNote({ folderId, title: a.titel, blob, seiten, datum: a.datum, quelle: a.quelle });

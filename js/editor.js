@@ -960,7 +960,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     if (cur) { if (cur.finger) abbrechen(); else return; }
     pan = null; stoppeSchwung();
     const m = viewXY((a.x + b.x) / 2, (a.y + b.y) / 2);
-    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: m, m, z0: zoom, f: 1, anker: ankerBei(m.x, m.y), ox: offX, oy: offY };
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: m, m, z0: zoom, f: 1, anker: ankerBei(m.x, m.y), ox: offX, oy: offY, t0: performance.now(), weg: 0 };
     liveLeeren(true); ctxBar.hidden = true;
   }
   function pinchMove() {
@@ -968,12 +968,19 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     const m = viewXY((a.x + b.x) / 2, (a.y + b.y) / 2);
     const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0));
     pinch.f = z / pinch.z0; pinch.m = m;
+    pinch.weg = Math.max(pinch.weg, Math.hypot(m.x - pinch.m0.x, m.y - pinch.m0.y), Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - pinch.d0));
     const tx = m.x - (pinch.m0.x - pinch.ox) * pinch.f, ty = m.y - (pinch.m0.y - pinch.oy) * pinch.f;
     stack.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${pinch.f})`;
   }
   function pinchEnde() {
     const p = pinch;
     pinch = null;
+    // Kurz mit zwei Fingern getippt (nicht gezoomt, nicht verschoben) = Rückgängig, wie bei Notability
+    if (performance.now() - p.t0 < 350 && p.weg < 12) {
+      stack.style.transform = `translate3d(${offX}px,${offY}px,0)`;
+      if (undo.length) { rueckgaengig(); zeigeStatus('Rückgängig'); setTimeout(() => { if (status.textContent === 'Rückgängig') zeigeStatus(''); }, 1200); }
+      return;
+    }
     zoom = p.z0 * p.f;
     layout({ ...p.anker, sx: p.m.x, sy: p.m.y });
   }

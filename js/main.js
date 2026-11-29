@@ -14,7 +14,19 @@ import { esc, datum, VERSION } from './util.js';
 
 const side = document.getElementById('side');
 const main = document.getElementById('main');
+const ORDNER_PFAD = 'M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.2h7A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z';
+const ordnerSymbol = (farbe, gr = 22) => `<svg class="osym" width="${gr}" height="${gr}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ORDNER_PFAD}" fill="${farbe}"/><path d="M3 9h18" stroke="rgba(255,255,255,.35)" stroke-width="1.4"/></svg>`;
+// Anzahl Notizen je Ordner inklusive Unterordner
+function zaehleAlle() {
+  const direkt = new Map();
+  for (const n of store.state.notes.values()) direkt.set(n.folderId, (direkt.get(n.folderId) || 0) + 1);
+  const summe = new Map();
+  const lauf = id => { let z = direkt.get(id) || 0; for (const k of store.children(id)) z += lauf(k.id); summe.set(id, z); return z; };
+  for (const f of store.children(null)) lauf(f.id);
+  return summe;
+}
 const SVG = {
+  import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8l1.6 2.3 2.7-.7.7 2.7 2.6 1-.9 2.6 1.8 2.1-2.2 1.7.3 2.8-2.8.2-1.2 2.5-2.5-1.2L12 21.2l-1.6-2.3-2.7.7-.7-2.7-2.6-1 .9-2.6L3.5 11l2.2-1.7-.3-2.8 2.8-.2 1.2-2.5 2.5 1.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
   lupe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -27,6 +39,7 @@ const SVG = {
 const offen = new Set(JSON.parse(localStorage.getItem('nb.offen') || '[]'));
 const merkeOffen = () => localStorage.setItem('nb.offen', JSON.stringify([...offen]));
 let editor = null;
+let zuletztAufgeklappt = null;
 let offeneNotiz = null;
 let aktuellerOrdner = null;
 
@@ -43,15 +56,18 @@ const geh = (h, ersetzen = false) => {
 function zeichneSeite() {
   const { art, wert } = route();
   const aktiv = art === 'ordner' ? wert : null;
-  if (aktiv) for (const f of store.path(aktiv).slice(0, -1)) offen.add(f.id);
+  // Den Weg zum geöffneten Ordner nur beim Öffnen aufklappen, danach bestimmt der Pfeil
+  if (aktiv && aktiv !== zuletztAufgeklappt) { for (const f of store.path(aktiv).slice(0, -1)) offen.add(f.id); zuletztAufgeklappt = aktiv; merkeOffen(); }
+  const anzahl = zaehleAlle();
   const zeilen = [];
   const lauf = (pid, tiefe) => {
     for (const f of store.children(pid)) {
       const kinder = store.children(f.id).length > 0;
-      const auf = offen.has(f.id);
-      zeilen.push(`<div class="baum-zeile${f.id === aktiv ? ' aktiv' : ''}" data-ordner="${f.id}" data-zieh="ordner:${f.id}" style="padding-left:${14 + tiefe * 18}px" role="treeitem" ${kinder ? `aria-expanded="${auf}"` : ''}>
-        <span class="dot" style="background:${f.color}"></span><span class="nm">${esc(f.name)}</span>
-        ${kinder ? `<button class="chev${auf ? ' auf' : ''}" data-a="klapp" data-id="${f.id}" aria-label="${auf ? 'Zuklappen' : 'Aufklappen'}">${SVG.chev}</button>` : ''}
+      const auf = offen.has(f.id), c = store.farbe(f), ist = f.id === aktiv;
+      zeilen.push(`<div class="baum-zeile${ist ? ' aktiv' : ''}${tiefe ? ' unter' : ''}" data-ordner="${f.id}" data-zieh="ordner:${f.id}" style="--tiefe:${tiefe};--farbe:${c}" role="treeitem" ${kinder ? `aria-expanded="${auf}"` : ''}>
+        ${ordnerSymbol(c, tiefe ? 18 : 22)}<span class="nm">${esc(f.name)}</span>
+        ${anzahl.get(f.id) ? `<span class="anz">${anzahl.get(f.id)}</span>` : ''}
+        ${kinder ? `<button class="chev${auf ? ' auf' : ''}" data-a="klapp" data-id="${f.id}" aria-label="${auf ? 'Zuklappen' : 'Aufklappen'}">${SVG.chev}</button>` : '<span class="chev-platz"></span>'}
       </div>`);
       if (kinder && auf) lauf(f.id, tiefe + 1);
     }
@@ -111,6 +127,55 @@ side.addEventListener('input', e => {
   history.replaceState(null, '', h);
   zeichneHaupt();
 });
+// ---------- Dateien hereinziehen (aus Mail, Outlook, Explorer, „Dateien“) ----------
+function dateienEinrichten() {
+  let ziel = null, tief = 0;
+  const hatDateien = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  const zielBei = e => {
+    if (editor) return null;
+    const zeile = e.target.closest?.('#side [data-ordner]');
+    if (zeile) return { el: zeile, id: zeile.dataset.ordner };
+    const kachelEl = e.target.closest?.('#main .kachel[data-ordner]');
+    if (kachelEl) return { el: kachelEl, id: kachelEl.dataset.ordner };
+    if (e.target.closest?.('#main')) return { el: main, id: route().art === 'ordner' ? aktuellerOrdner : store.todoId() };
+    return null;
+  };
+  const markiere = z => {
+    if (ziel?.el === z?.el) return;
+    ziel?.el.classList.remove('datei-ziel');
+    ziel = z;
+    if (z) { z.el.classList.add('datei-ziel'); main.dataset.zielname = store.folder(z.id)?.name || ''; }
+  };
+  document.addEventListener('dragenter', e => { if (hatDateien(e)) { tief++; } });
+  document.addEventListener('dragover', e => {
+    if (!hatDateien(e)) return;
+    const z = zielBei(e);
+    if (!z) { markiere(null); return; }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    markiere(z);
+  });
+  document.addEventListener('dragleave', e => { if (hatDateien(e) && --tief <= 0) { tief = 0; markiere(null); } });
+  document.addEventListener('drop', e => {
+    if (!hatDateien(e)) return;
+    e.preventDefault();
+    const z = ziel || zielBei(e);
+    tief = 0; markiere(null);
+    const dateien = [...e.dataTransfer.files].filter(d => /\.(pdf|jpe?g|png|heic|heif|webp)$/i.test(d.name) || /^(application\/pdf|image\/)/.test(d.type));
+    if (!z) return;
+    if (!dateien.length) return ui.meldung('Hier lassen sich PDFs und Fotos ablegen. Kommt aus Outlook nichts an, den Anhang erst speichern und dann hereinziehen.');
+    uebernehme(dateien, z.id);
+  });
+  // Am PC: Rechtsklick auf eine PDF › Öffnen mit › Notizbuch (landet im To Do)
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(async p => {
+      if (!p.files?.length) return;
+      const dateien = await Promise.all(p.files.map(h => h.getFile()));
+      uebernehme(dateien, store.todoId());
+    });
+  }
+}
+
 // ---------- Mehrere auswählen und verschieben ----------
 let auswahl = null; // {ordner, set: Set('ordner:id' | 'notiz:id')}
 function markiereAuswahl() {
@@ -196,12 +261,12 @@ const zaehler = id => {
   return o ? `${t} · ${o} Ordner` : t;
 };
 
-const kachel = f => `<button class="kachel" data-ordner="${f.id}" data-zieh="ordner:${f.id}"><span class="dot" style="background:${f.color}"></span><b>${esc(f.name)}</b><span>${zaehler(f.id)}</span></button>`;
+const kachel = f => `<button class="kachel" data-ordner="${f.id}" data-zieh="ordner:${f.id}" style="--farbe:${store.farbe(f)}">${ordnerSymbol(store.farbe(f), 34)}<b>${esc(f.name)}</b><span>${zaehler(f.id)}</span></button>`;
 
 const karte = (n, unterzeile = datum(n.updatedAt)) => `<article class="karte" data-notiz="${n.id}" data-zieh="notiz:${n.id}">
   <button class="karte-bild" data-a="oeffnen" aria-label="${esc(n.title)} öffnen"><img alt="" data-thumb="${n.id}" hidden></button>
   <div class="karte-fuss">
-    <div class="karte-text"><b>${esc(n.title)}</b><span>${esc(unterzeile)}</span></div>
+    <div class="karte-text"><b>${esc(n.title)}</b><span><i style="background:${store.farbe(store.folder(n.folderId))}"></i>${esc(unterzeile)}</span></div>
     <button class="rund klein" data-a="notiz-menue" aria-label="Aktionen für ${esc(n.title)}">${SVG.mehr}</button>
   </div>
 </article>`;
@@ -213,6 +278,7 @@ const kopf = (crumbs, knoepfe) => `<header class="kopf">
 </header>`;
 
 const neuKnopf = '<button class="neu" data-a="neu">' + SVG.plus + '<span>Neu</span></button>';
+const importKnopf = '<button class="knopf klein" data-a="importieren" title="PDFs oder Fotos importieren">' + SVG.import + '<span>Importieren</span></button>';
 
 function zeichneOrdner(id) {
   if (auswahl && auswahl.ordner !== id) beendeAuswahl();
@@ -224,11 +290,12 @@ function zeichneOrdner(id) {
   const unter = store.children(id), notizen = store.notesIn(id);
   main.innerHTML = kopf(
     pfad.map(p => `<a href="#/ordner/${p.id}">${esc(p.name)}</a>`).join('<span>›</span>'),
-    `${unter.length || notizen.length ? '<button class="knopf klein" data-a="auswahl-an">Auswählen</button>' : ''}<button class="rund" data-a="ordner-menue" aria-label="Ordner-Aktionen" title="Ordner-Aktionen">${SVG.mehr}</button>${neuKnopf}`) +
-    `<h1><span class="dot gross" style="background:${f.color}"></span>${esc(f.name)}</h1>
-    ${unter.length ? `<section class="kacheln" aria-label="Unterordner">${unter.map(kachel).join('')}</section>` : ''}
-    ${notizen.length ? `<section class="karten" aria-label="Notizen">${notizen.map(n => karte(n)).join('')}</section>`
-      : `<p class="leer">${f.system === 'todo' ? 'Hier landen neue Notizen, bis du sie einsortierst.' : 'Noch keine Notizen in diesem Ordner.'}<br>Tippe oben rechts auf „Neu“.</p>`}`;
+    `${unter.length || notizen.length ? '<button class="knopf klein" data-a="auswahl-an">Auswählen</button>' : ''}${importKnopf}<button class="rund" data-a="ordner-menue" aria-label="Ordner-Aktionen" title="Ordner-Aktionen">${SVG.mehr}</button>${neuKnopf}`) +
+    `<h1>${ordnerSymbol(store.farbe(f), 44)}<span>${esc(f.name)}</span></h1>
+    <p class="unterzeile">${[unter.length ? `${unter.length} Ordner` : '', notizen.length ? `${notizen.length} ${notizen.length === 1 ? 'Notiz' : 'Notizen'}` : ''].filter(Boolean).join(' · ') || 'leer'}</p>
+    ${unter.length ? `<h2 class="abschnitt">Ordner</h2><section class="kacheln" aria-label="Unterordner">${unter.map(kachel).join('')}</section>` : ''}
+    ${notizen.length ? `<h2 class="abschnitt">Notizen</h2><section class="karten" aria-label="Notizen">${notizen.map(n => karte(n)).join('')}</section>`
+      : `<p class="leer">${f.system === 'todo' ? 'Hier landen neue Notizen, bis du sie einsortierst.' : 'Noch keine Notizen in diesem Ordner.'}<br>Tippe auf „Neu“ oder „Importieren“ – oder zieh PDFs einfach hier herein.</p>`}`;
   ladeVorschauen();
   markiereAuswahl();
 }
@@ -315,10 +382,28 @@ async function oeffneNotiz(id) {
 
 // Vorschaubilder nachladen (Blob aus IndexedDB, als Objekt-URL zwischengespeichert)
 const vorschauCache = new Map();
-async function ladeVorschauen() {
-  for (const img of main.querySelectorAll('img[data-thumb]')) {
+// Fehlende Vorschaubilder nach und nach im Hintergrund erzeugen
+const vorschauWarteschlange = [];
+let vorschauLaeuft = false;
+async function erzeugeFehlende() {
+  if (vorschauLaeuft) return;
+  vorschauLaeuft = true;
+  try {
+    while (vorschauWarteschlange.length) {
+      const id = vorschauWarteschlange.shift(), n = store.note(id);
+      if (!n || n.thumbAt) continue;
+      try { const [p] = await store.loadPages(n); await store.saveThumb(id, await makeThumb(p)); } catch { store.state.notes.set(id, { ...store.note(id), thumbAt: -1 }); continue; }
+      const img = main.querySelector(`img[data-thumb="${id}"]`);
+      if (img) await ladeVorschauen(img);
+    }
+  } finally { vorschauLaeuft = false; }
+}
+async function ladeVorschauen(nur = null) {
+  for (const img of nur ? [nur] : main.querySelectorAll('img[data-thumb]')) {
     const n = store.note(img.dataset.thumb);
-    if (!n?.thumbAt) continue;
+    if (!n) continue;
+    if (!n.thumbAt) { if (!vorschauWarteschlange.includes(n.id)) vorschauWarteschlange.push(n.id); continue; }
+    if (n.thumbAt < 0) continue;
     let c = vorschauCache.get(n.id);
     if (!c || c.at !== n.thumbAt) {
       const t = await store.getThumb(n.id);
@@ -329,6 +414,7 @@ async function ladeVorschauen() {
     }
     img.src = c.url; img.hidden = false;
   }
+  if (!nur) erzeugeFehlende();
 }
 
 // ---------- Aktionen im Hauptbereich ----------
@@ -352,6 +438,7 @@ main.addEventListener('click', async e => {
   if (a === 'auswahl-an') { auswahl = { ordner: aktuellerOrdner, set: new Set() }; return markiereAuswahl(); }
   if (a === 'oeffnen') return geh('#/notiz/' + nid);
   if (a === 'neu') return neuMenue(el);
+  if (a === 'importieren') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf,image/*', d => uebernehme(d, ziel)); }
   if (a === 'ordner-menue') return ordnerMenue(el, aktuellerOrdner);
   if (a === 'notiz-menue') return notizMenue(el, nid);
   if (a === 'sicherung') return exportieren(el);
@@ -405,7 +492,7 @@ function waehleDateien(accept, fertig) {
 }
 
 // PDFs oder Notability-ZIP übernehmen.
-async function uebernehme(dateien, zielOrdner) {
+async function uebernehme(dateien, zielOrdner, oeffnen = false) {
   navigator.storage?.persist?.().catch(() => {});
   const f = ui.fortschritt('Wird übernommen');
   let erg;
@@ -414,7 +501,7 @@ async function uebernehme(dateien, zielOrdner) {
   catch (err) { f.zu(); return ui.meldung(err.message || String(err)); }
   f.zu();
   await zeigeImportBericht(erg);
-  if (dateien.length === 1 && erg.notizen === 1 && erg.letzte && !erg.fehler.length && zielOrdner === aktuellerOrdner) return geh('#/notiz/' + erg.letzte);
+  if (oeffnen && dateien.length === 1 && erg.notizen === 1 && erg.letzte && !erg.fehler.length && zielOrdner === aktuellerOrdner) return geh('#/notiz/' + erg.letzte);
   render();
 }
 
@@ -495,11 +582,11 @@ async function neuMenue(knopf) {
   const k = await ui.menue(knopf, [
     ...Object.entries(PAPIERE).map(([p, t]) => ({ k: 'notiz:' + p, t: `Neue Notiz · ${t}` })),
     ...Object.entries(VORLAGEN).map(([v, d]) => ({ k: 'vorlage:' + v, t: `Vorlage · ${d.name}` })),
-    '-', { k: 'pdf', t: 'PDF importieren …' },
+    '-', { k: 'pdf', t: 'PDF oder Foto importieren …' },
     '-', { k: 'ordner', t: route().art === 'ordner' ? 'Neuer Unterordner' : 'Neuer Ordner' },
   ]);
   if (!k) return;
-  if (k === 'pdf') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf', d => uebernehme(d, ziel)); }
+  if (k === 'pdf') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf,image/*', d => uebernehme(d, ziel, true)); }
   if (k === 'ordner') return neuerOrdner(route().art === 'ordner' ? aktuellerOrdner : null);
   if (k.startsWith('vorlage:')) {
     const v = VORLAGEN[k.split(':')[1]];
@@ -528,12 +615,14 @@ async function ordnerMenue(knopf, id) {
   const f = store.folder(id);
   const k = await ui.menue(knopf, [
     { k: 'mehrere', t: 'Mehrere auswählen' }, { k: 'neu', t: 'Unterordner anlegen' }, { k: 'name', t: 'Umbenennen' }, { k: 'farbe', t: 'Farbe ändern' },
+    ...(f.parentId && f.eigeneFarbe ? [{ k: 'farbe-erben', t: 'Farbe wie Hauptordner' }] : []),
     ...(f.system ? [] : [{ k: 'move', t: 'Verschieben nach …' }, { k: 'einsortieren', t: 'In vorhandene Ordner einsortieren' }, '-', { k: 'del', t: 'Ordner löschen', gefahr: true }]),
   ]);
   if (k === 'mehrere') { auswahl = { ordner: id, set: new Set() }; return markiereAuswahl(); }
   if (k === 'neu') return neuerOrdner(id);
   if (k === 'name') { const n = await ui.frage('Ordner umbenennen', f.name, 'Speichern'); if (n) await store.updateFolder(id, { name: n }); }
-  if (k === 'farbe') { const c = await ui.waehleFarbe(f.color); if (c) await store.updateFolder(id, { color: c }); }
+  if (k === 'farbe') { const c = await ui.waehleFarbe(store.farbe(f)); if (c) await store.updateFolder(id, { color: c, eigeneFarbe: !!f.parentId }); }
+  if (k === 'farbe-erben') await store.updateFolder(id, { eigeneFarbe: false });
   if (k === 'move') {
     const ziel = await ui.waehleOrdner(`„${f.name}“ verschieben nach`, { ausschluss: store.descendants(id), oberste: true });
     if (ziel === undefined) return;
@@ -617,6 +706,7 @@ function render() {
   window.notizbuchSync = sync; // für Tests und Fehlersuche
   sync.beiStatus(zeigeSync);
   window.addEventListener('hashchange', render);
+  dateienEinrichten();
   ziehenEinrichten({
     fertig: () => render(),
     meldung: hinweis,
