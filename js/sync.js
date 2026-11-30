@@ -42,7 +42,7 @@ let melder = () => {};
 export const beiStatus = fn => { melder = fn; };
 const setze = patch => { Object.assign(status, patch); try { melder(status); } catch { /* egal */ } };
 
-let hooks = { gesperrt: () => null, nachAbgleich: () => {} };
+let hooks = { gesperrt: () => null, nachAbgleich: () => {}, darfUmleiten: () => false };
 
 // ---------- Anmeldung ----------
 let tok;
@@ -53,13 +53,16 @@ const zufall = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
 class AnmeldungNoetig extends Error {}
 
-export async function anmelden() {
+// still = ohne Rückfrage erneuern (Microsoft kennt dich noch): kurze Umleitung, kein Passwort.
+export async function anmelden(still = false) {
   const verifier = zufall(48), state = zufall(16);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  localStorage.setItem('nb.pkce', JSON.stringify({ verifier, state, ziel: location.hash }));
+  localStorage.setItem('nb.pkce', JSON.stringify({ verifier, state, ziel: location.hash, still }));
+  if (still) localStorage.setItem('nb.stillVersuch', String(Date.now()));
   const q = new URLSearchParams({
     client_id: konfig().clientId, response_type: 'code', redirect_uri: rueckAdresse(), response_mode: 'query',
-    scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
+    scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256',
+    ...(still ? { prompt: 'none', ...(tok?.konto ? { login_hint: tok.konto } : {}) } : { prompt: 'select_account' }),
   });
   location.assign(authUrl('authorize') + '?' + q);
 }
@@ -70,7 +73,9 @@ async function tokenAnfrage(felder) {
   return { ok: r.ok, status: r.status, j };
 }
 async function merkeTokens(j) {
-  await speichereTok({ ...(tok || {}), access: j.access_token, exp: Date.now() + ((j.expires_in || 3600) - 120) * 1000, refresh: j.refresh_token || tok?.refresh });
+  // Microsoft gibt Web-Apps die Anmeldung nur für 24 h ("refresh_token_expires_in"), danach neu anmelden
+  const rtEnde = j.refresh_token_expires_in ? Date.now() + j.refresh_token_expires_in * 1000 : (tok?.rtEnde || 0);
+  await speichereTok({ ...(tok || {}), access: j.access_token, exp: Date.now() + ((j.expires_in || 3600) - 120) * 1000, refresh: j.refresh_token || tok?.refresh, rtEnde });
 }
 
 // Beim Start: Rückkehr von der Microsoft-Anmeldung verarbeiten. Gibt true zurück, wenn es eine war.
@@ -81,7 +86,12 @@ export async function nachAnmeldung() {
   const pk = JSON.parse(localStorage.getItem('nb.pkce') || 'null');
   localStorage.removeItem('nb.pkce');
   history.replaceState(null, '', rueckAdresse() + (pk?.ziel || '#/einstellungen'));
-  if (err) { setze({ fehler: 'Anmeldung abgebrochen: ' + (u.searchParams.get('error_description') || err) }); return true; }
+  if (err) {
+    // stille Erneuerung ging nicht (z. B. Microsoft-Sitzung abgelaufen): dann bitte von Hand anmelden
+    if (pk?.still) setze({ angemeldet: false, fehler: 'OneDrive: Anmeldung abgelaufen' });
+    else setze({ fehler: 'Anmeldung abgebrochen: ' + (u.searchParams.get('error_description') || err) });
+    return true;
+  }
   if (!pk || pk.state !== st) { setze({ fehler: 'Anmeldung ungültig, bitte nochmal anmelden.' }); return true; }
   const { ok, j } = await tokenAnfrage({ grant_type: 'authorization_code', code, redirect_uri: rueckAdresse(), code_verifier: pk.verifier });
   if (!ok) { setze({ fehler: 'Anmeldung fehlgeschlagen: ' + (j.error_description || j.error || 'unbekannt') }); return true; }
@@ -222,7 +232,10 @@ async function lauf() {
     if (ordnerNeu || notizenNeu.length) await hooks.nachAbgleich(notizenNeu);
   } catch (e) {
     console.warn('Abgleich:', e);
-    if (e instanceof AnmeldungNoetig) setze({ laeuft: false, angemeldet: false, fehler: 'Bitte bei OneDrive neu anmelden.' });
+    if (e instanceof AnmeldungNoetig) {
+      setze({ laeuft: false, angemeldet: false, fehler: 'OneDrive: Anmeldung abgelaufen' });
+      stillErneuern();
+    }
     else setze({ laeuft: false, fehler: navigator.onLine ? 'Abgleich fehlgeschlagen: ' + e.message : '' });
   }
 }
@@ -392,12 +405,24 @@ export function geaendert() {
   uhr = setTimeout(abgleichen, 4000);
 }
 
+// Abgelaufene Anmeldung automatisch erneuern – aber nie mitten im Schreiben und höchstens alle 10 Minuten
+export function stillErneuern() {
+  if (!eingerichtet() || !navigator.onLine || !hooks.darfUmleiten()) return false;
+  if (Date.now() - (+localStorage.getItem('nb.stillVersuch') || 0) < 10 * 60000) return false;
+  anmelden(true);
+  return true;
+}
+export const anmeldungAbgelaufen = () => status.fehler === 'OneDrive: Anmeldung abgelaufen';
+
 export async function start(h) {
   hooks = { ...hooks, ...h };
   await ladeTok();
+  // Läuft die Anmeldung in der nächsten Stunde ab: gleich beim Öffnen still erneuern
+  if (eingerichtet() && tok?.refresh && tok.rtEnde && tok.rtEnde - Date.now() < 3600000 && stillErneuern()) return;
   setze({ angemeldet: !!(tok?.access || tok?.refresh), konto: tok?.konto || '' });
-  if (!eingerichtet() || !status.angemeldet) return;
   window.addEventListener('online', () => abgleichen());
+  if (eingerichtet() && tok?.konto && !status.angemeldet) { setze({ fehler: 'OneDrive: Anmeldung abgelaufen' }); stillErneuern(); return; }
+  if (!eingerichtet() || !status.angemeldet) return;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - status.zuletzt > 60000) abgleichen();
   });

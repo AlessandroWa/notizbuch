@@ -280,3 +280,8 @@ h1 > svg { width: 44px; height: 44px; }
 #rueckgaengig.sichtbar { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #rueckgaengig button { height: 42px; padding: 0 16px; border-radius: 10px; background: var(--akz); color: var(--akz-text); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { #rueckgaengig { transition: none; } }
+
+#anmelde-banner { position: fixed; top: calc(10px + var(--st2)); left: 50%; transform: translateX(-50%); z-index: 96; display: flex; align-items: center; gap: 14px;
+  padding: 8px 8px 8px 16px; border-radius: 14px; background: #7a3b2e; color: #fff; border: 1px solid #b85c47; box-shadow: 0 10px 30px rgba(0,0,0,.4); max-width: 94vw; }
+#anmelde-banner button { height: 40px; padding: 0 16px; border-radius: 10px; background: #fff; color: #7a3b2e; font-weight: 700; white-space: nowrap; }
+body.schreiben #anmelde-banner { display: none; }

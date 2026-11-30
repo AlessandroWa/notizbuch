@@ -222,3 +222,72 @@ export async function ordnungWiederherstellen(melde = () => {}) {
   }
   return { notizen: notes.length - doppelt, verschoben, doppelt: doppelt + muell, weg };
 }
+
+// ---------- Doppelte zusammenführen ----------
+// Gleichnamige Ordner unter demselben Eltern-Ordner werden zu einem zusammengelegt (Inhalt wandert in den
+// Ordner mit dem meisten Inhalt). Doppelte Notizen aus derselben Notability-Datei ohne eigene Handschrift
+// kommen in den Papierkorb. Eigene Notizen und alles mit Handschrift bleiben.
+const ordnerSchluessel = f => f.name.trim().toLocaleLowerCase('de');
+
+export function zaehleDoppelte() {
+  let ordner = 0;
+  const lauf = pid => {
+    const namen = new Map();
+    for (const k of store.children(pid)) namen.set(ordnerSchluessel(k), (namen.get(ordnerSchluessel(k)) || 0) + 1);
+    for (const z of namen.values()) if (z > 1) ordner += z - 1;
+    for (const k of store.children(pid)) lauf(k.id);
+  };
+  lauf(null);
+  const quellen = new Map();
+  for (const n of store.state.notes.values()) if (n.quelle?.startsWith('notability:')) quellen.set(schluessel(n.quelle), (quellen.get(schluessel(n.quelle)) || 0) + 1);
+  let notizen = 0;
+  for (const z of quellen.values()) if (z > 1) notizen += z - 1;
+  return { ordner, notizen };
+}
+
+export async function doppelteZusammenfuehren(melde = () => {}) {
+  let ordner = 0, notizen = 0;
+  async function verschmelze(von, nach) {
+    for (const n of store.notesIn(von)) await store.moveNote(n.id, nach);
+    for (const k of store.children(von)) await store.ordneOrdner(k.id, nach);
+    await store.entferneLeer(von);
+  }
+  async function lege(pid) {
+    const gruppen = new Map();
+    for (const k of store.children(pid)) {
+      if (!gruppen.has(ordnerSchluessel(k))) gruppen.set(ordnerSchluessel(k), []);
+      gruppen.get(ordnerSchluessel(k)).push(k);
+    }
+    for (const liste of gruppen.values()) {
+      if (liste.length < 2) continue;
+      melde('Ordner werden zusammengelegt …', null, liste[0].name);
+      liste.sort((a, b) => (b.system ? 1 : 0) - (a.system ? 1 : 0) || store.folderInhalt(b.id).notizen - store.folderInhalt(a.id).notizen || (a.createdAt || 0) - (b.createdAt || 0));
+      const [haupt, ...rest] = liste;
+      for (const r of rest) { await verschmelze(r.id, haupt.id); ordner++; }
+    }
+    for (const k of store.children(pid)) await lege(k.id); // danach eine Ebene tiefer (dort können jetzt neue Doppelte liegen)
+  }
+  await lege(null);
+  // doppelte Notizen
+  const gruppen = new Map();
+  for (const n of store.state.notes.values()) {
+    if (!n.quelle?.startsWith('notability:')) continue;
+    const k = schluessel(n.quelle);
+    if (!gruppen.has(k)) gruppen.set(k, []);
+    gruppen.get(k).push(n);
+  }
+  let i = 0;
+  for (const liste of gruppen.values()) {
+    i++;
+    if (liste.length < 2) continue;
+    melde('Doppelte Notizen …', i / gruppen.size, liste[0].title);
+    const bewertet = [];
+    for (const n of liste) {
+      const pages = await store.loadPages(n);
+      bewertet.push({ n, eigen: pages.reduce((s, p) => s + p.strokes.length + (p.objects || []).length, 0) });
+    }
+    bewertet.sort((a, b) => b.eigen - a.eigen || store.syncMarke(b.n) - store.syncMarke(a.n));
+    for (const r of bewertet.slice(1)) if (r.eigen === 0) { await store.notizInPapierkorb(r.n.id); notizen++; }
+  }
+  return { ordner, notizen };
+}

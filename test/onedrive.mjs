@@ -14,6 +14,7 @@ const browser = await chromium.launch();
 const ablage = new Map(); // Pfad -> {daten: Buffer, typ, ver}
 const uploads = new Map();
 let anfragen = 0;
+let refreshAbgelaufen = false, stillGeht = true, stillVersuche = 0;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 const item = (p, e) => ({ name: p.split('/').pop(), eTag: `"${e.ver}"`, size: e.daten.length, file: { mimeType: e.typ }, '@microsoft.graph.downloadUrl': 'https://download.fake/' + encodeURIComponent(p) });
 const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -24,11 +25,14 @@ async function microsoft(route) {
   if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   if (url.host === 'login.microsoftonline.com') {
     if (url.pathname.endsWith('/authorize')) {
+      if (url.searchParams.get('prompt') === 'none') { stillVersuche++; if (!stillGeht) return route.fulfill({ status: 302, headers: { location: url.searchParams.get('redirect_uri') + '?error=login_required&state=' + url.searchParams.get('state') } }); }
       const ziel = url.searchParams.get('redirect_uri') + '?code=TESTCODE&state=' + url.searchParams.get('state');
       return route.fulfill({ status: 302, headers: { location: ziel } });
     }
     const f = new URLSearchParams(req.postData() || '');
     if (f.get('grant_type') === 'authorization_code' && (!f.get('code_verifier') || f.get('code') !== 'TESTCODE')) return json(route, 400, { error: 'invalid_grant' });
+    if (f.get('grant_type') === 'refresh_token' && refreshAbgelaufen) return json(route, 400, { error: 'invalid_grant', error_description: 'AADSTS700084: refresh token expired' });
+    if (f.get('grant_type') === 'authorization_code') refreshAbgelaufen = false;
     return json(route, 200, { access_token: 'AT' + Date.now(), refresh_token: 'RT', expires_in: 3600 });
   }
   if (url.host === 'download.fake') {
@@ -242,6 +246,66 @@ await B.page.click('.dlg .primaer');
 pruefe(/Neu übernommen: 0/.test(bericht), 'Zweites Gerät übernimmt nichts doppelt (' + bericht.split('\n')[1] + ')');
 dB = await daten(B.page);
 pruefe(dB.notes.filter(n => n.quelle?.includes('BV Cloud')).length === 1, 'Notiz aus OneDrive nur einmal vorhanden');
+
+// ---------- Anmeldung nach 24 h abgelaufen ----------
+// a) stille Erneuerung klappt: App holt sich beim Abgleich selbst eine neue Anmeldung
+await A.page.goto(server.url + '#/ordner/' + notiz.folderId);
+await A.page.evaluate(async () => {
+  const d = await new Promise(r => { const q = indexedDB.open('notizbuch'); q.onsuccess = () => r(q.result); });
+  const t = d.transaction('meta', 'readwrite'); const s = t.objectStore('meta');
+  const tok = await new Promise(r => { const q = s.get('onedrive'); q.onsuccess = () => r(q.result); });
+  s.put({ ...tok, exp: 0 }); await new Promise(r => { t.oncomplete = r; }); d.close();
+  localStorage.removeItem('nb.stillVersuch');
+});
+refreshAbgelaufen = true;
+await A.page.reload();
+await A.page.waitForFunction(() => /abgeglichen \d/.test(document.getElementById('sync-zeile')?.textContent || ''), null, { timeout: 20000 });
+pruefe(stillVersuche >= 1 && !refreshAbgelaufen, 'Abgelaufene Anmeldung wird beim Öffnen still erneuert (ohne Passwort)');
+// b) stille Erneuerung geht nicht: deutlicher Hinweis mit "Neu anmelden"
+stillGeht = false; refreshAbgelaufen = true;
+await A.page.evaluate(async () => {
+  const d = await new Promise(r => { const q = indexedDB.open('notizbuch'); q.onsuccess = () => r(q.result); });
+  const t = d.transaction('meta', 'readwrite'); const s = t.objectStore('meta');
+  const tok = await new Promise(r => { const q = s.get('onedrive'); q.onsuccess = () => r(q.result); });
+  s.put({ ...tok, exp: 0 }); await new Promise(r => { t.oncomplete = r; }); d.close();
+  localStorage.removeItem('nb.stillVersuch');
+});
+await A.page.reload();
+await A.page.waitForSelector('#anmelde-banner', { timeout: 20000 });
+pruefe(await A.page.locator('#anmelde-banner').isVisible(), 'Wenn es nicht still geht: deutlicher Hinweis „Anmeldung abgelaufen“');
+stillGeht = true;
+await A.page.click('#anmelde-banner button');
+await A.page.waitForFunction(() => /abgeglichen \d/.test(document.getElementById('sync-zeile')?.textContent || ''), null, { timeout: 20000 });
+pruefe(await A.page.locator('#anmelde-banner').count() === 0, 'Nach „Neu anmelden“ läuft der Abgleich wieder');
+
+// ---------- Doppelte Ordner (z. B. auf zwei Geräten getrennt übernommen) zusammenführen ----------
+await A.page.evaluate(async () => {
+  const d = await new Promise(r => { const q = indexedDB.open('notizbuch'); q.onsuccess = () => r(q.result); });
+  const alle = await new Promise(r => { const q = d.transaction('folders').objectStore('folders').getAll(); q.onsuccess = () => r(q.result); });
+  const auftrag = alle.find(f => f.name === 'Auftrag' && !f.parentId);
+  const t = d.transaction(['folders', 'notes', 'pages'], 'readwrite');
+  const j = Date.now();
+  t.objectStore('folders').put({ id: 'dop1', name: 'BV Doppelt', color: '#577590', parentId: auftrag.id, sort: 50, createdAt: j, updatedAt: j });
+  t.objectStore('folders').put({ id: 'dop2', name: 'BV Doppelt', color: '#577590', parentId: auftrag.id, sort: 51, createdAt: j + 1, updatedAt: j });
+  t.objectStore('folders').put({ id: 'dop2a', name: 'Pläne', color: '#577590', parentId: 'dop2', sort: 0, createdAt: j, updatedAt: j });
+  t.objectStore('folders').put({ id: 'dop1a', name: 'Pläne', color: '#577590', parentId: 'dop1', sort: 0, createdAt: j, updatedAt: j });
+  for (const [id, f, q, s] of [['n1', 'dop1a', 'notability:Auftrag/BV Doppelt/Pläne/EG.pdf', []], ['n2', 'dop2a', 'notability:Auftrag/BV Doppelt/Pläne/EG.pdf', []], ['n3', 'dop2', 'notability:Auftrag/BV Doppelt/Info.pdf', [{ id: 's', t: 'pen', c: '#000', w: 2, pts: [1, 1, .5, 5, 5, .5] }]]]) {
+    t.objectStore('notes').put({ id, folderId: f, title: id, pageIds: ['p' + id], createdAt: j, updatedAt: j, syncAt: j, quelle: q });
+    t.objectStore('pages').put({ id: 'p' + id, noteId: id, w: 1000, h: 1414, paper: 'blanko', strokes: s, objects: [] });
+  }
+  await new Promise(r => { t.oncomplete = r; }); d.close();
+});
+await A.page.goto(server.url + '#/einstellungen');
+await A.page.reload();
+await A.page.waitForSelector('[data-a=doppelte]');
+await A.page.click('[data-a=doppelte]'); await A.page.click('.dlg .primaer');
+await A.page.waitForSelector('.dlg:not(.fortschritt) .primaer'); 
+const zf = await A.page.locator('.dlg .dlg-text').innerText();
+await A.page.click('.dlg .primaer');
+dA = await daten(A.page);
+const p2 = pfade(dA);
+pruefe(p2.filter(p => p === 'Auftrag/BV Doppelt').length === 1 && p2.filter(p => p === 'Auftrag/BV Doppelt/Pläne').length === 1, 'Doppelte Ordner zusammengelegt (' + zf + ')');
+pruefe(dA.notes.filter(n => ['n1', 'n2'].includes(n.id)).length === 1 && dA.notes.some(n => n.id === 'n3'), 'Doppelte Notiz ohne Handschrift entfernt, Notiz mit Handschrift bleibt');
 
 const logs = [...A.page.logs, ...B.page.logs].filter(l => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::/.test(l));
 pruefe(logs.length === 0, 'Keine JavaScript-Fehler' + (logs.length ? ':\n  ' + logs.join('\n  ') : ''));

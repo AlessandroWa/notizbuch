@@ -53,11 +53,10 @@ export async function init() {
   }
   // Einmalig auf die neuen Farben umstellen (Hauptordner nach Namen, sonst nach früherem Farbton)
   if (!(await db.get('meta', 'farben2'))) {
-    const jetzt = Date.now();
     for (const f of folders) {
       const alt = FRUEHER.map(l => l.indexOf(f.color)).find(i => i >= 0);
       const neu = (!f.parentId && NACH_NAME[f.name.toLocaleLowerCase('de')]) || (alt !== undefined ? NACH_INDEX[alt] : null);
-      if (neu && neu !== f.color) { f.color = neu; f.updatedAt = jetzt; }
+      if (neu && neu !== f.color) f.color = neu; // updatedAt bleibt: sonst lebten anderswo gelöschte Ordner wieder auf
     }
     await db.tx(['folders', 'meta'], o => { for (const f of folders) o.folders.put(f); o.meta.put({ key: 'farben2', value: 1 }); });
   }

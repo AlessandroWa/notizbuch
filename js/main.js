@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as ui from './ui.js';
 import { exportiere, lies, stelleWiederHer } from './backup.js';
-import { importiere, importiereAusOneDrive, ordnungWiederherstellen } from './import.js';
+import { importiere, importiereAusOneDrive, ordnungWiederherstellen, zaehleDoppelte, doppelteZusammenfuehren } from './import.js';
 import { VORLAGEN } from './vorlagen.js';
 import { notizAlsPdf } from './pdfexport.js';
 import { makeThumb } from './vorschau.js';
@@ -93,7 +93,7 @@ function zeichneSeite() {
 function syncText() {
   const st = sync.status;
   if (!sync.eingerichtet()) return '';
-  if (!st.angemeldet) return st.fehler || 'OneDrive: nicht angemeldet';
+  if (!st.angemeldet) return st.fehler === 'OneDrive: Anmeldung abgelaufen' ? 'OneDrive: Anmeldung abgelaufen – tippen' : (st.fehler || 'OneDrive: nicht angemeldet');
   if (st.laeuft) return 'OneDrive: wird abgeglichen …';
   if (st.fehler) return st.fehler;
   if (!navigator.onLine) return st.ausstehend ? 'Offline: Änderungen werden später hochgeladen' : 'Offline';
@@ -102,6 +102,16 @@ function syncText() {
   return 'OneDrive: verbunden';
 }
 function zeigeSync() {
+  let banner = document.getElementById('anmelde-banner');
+  if (sync.anmeldungAbgelaufen() && !editor) {
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'anmelde-banner'; banner.setAttribute('role', 'alert');
+      banner.innerHTML = '<span><b>OneDrive-Anmeldung abgelaufen.</b> Änderungen werden gerade nicht abgeglichen.</span><button>Neu anmelden</button>';
+      banner.querySelector('button').onclick = () => sync.anmelden();
+      document.body.append(banner);
+    }
+  } else banner?.remove();
   const t = syncText();
   const z = document.getElementById('sync-zeile');
   if (z) { z.hidden = !t; z.textContent = t; z.classList.toggle('warnung', !!sync.status.fehler || !sync.status.angemeldet); }
@@ -371,6 +381,9 @@ async function zeichneEinstellungen() {
       <p class="klein">Umleitungs-URI für die Registrierung: <code>${esc(sync.rueckAdresse())}</code></p>
       <button class="knopf" data-a="sync-konfig">Speichern</button>
     </details>
+    ${(() => { const d = zaehleDoppelte(); return d.ordner || d.notizen ? `<h2>Doppelte aufräumen</h2>
+    <p>Es gibt <b>${d.ordner} doppelte Ordner</b>${d.notizen ? ` und <b>${d.notizen} doppelte Notizen</b>` : ''} (gleicher Name an gleicher Stelle). Zusammenführen legt sie zu einem Ordner zusammen. Notizen mit Handschrift bleiben alle erhalten, reine Doppel kommen in den Papierkorb.</p>
+    <div class="reihe"><button class="knopf primaer" data-a="doppelte">Doppelte zusammenführen</button></div>` : ''; })()}
     <h2>Aus Notability übernehmen</h2>
     <p>In OneDrive den Ordner „Notability“ herunterladen (ergibt eine ZIP-Datei) und hier auswählen. Die Ordner werden übernommen, jede PDF wird eine Notiz, auf der du weiterschreiben kannst. Schon übernommene Notizen werden übersprungen, du kannst also jederzeit nachholen. Deine eigene Sortierung bleibt erhalten: Neue Notizen kommen dorthin, wo die übrigen Notizen aus demselben Notability-Ordner bei dir jetzt liegen.</p>
     <div class="reihe">${sync.eingerichtet() && sync.status.angemeldet ? '<button class="knopf primaer" data-a="notability-od">Aus OneDrive übernehmen</button>' : ''}
@@ -494,6 +507,15 @@ main.addEventListener('click', async e => {
     return geh('#/ordner/' + store.todoId());
   }
   if (a === 'update') return nachUpdateSuchen();
+  if (a === 'doppelte') {
+    if (!await ui.bestaetige('Gleichnamige Ordner an gleicher Stelle zusammenlegen und doppelte Notizen ohne Handschrift in den Papierkorb legen?', 'Zusammenführen')) return;
+    const f = ui.fortschritt('Doppelte zusammenführen');
+    let r;
+    try { r = await doppelteZusammenfuehren((t, x, k) => f.setze(t, x, k)); } catch (err) { f.zu(); return ui.meldung('Fehler: ' + (err.message || err)); }
+    f.zu();
+    await ui.meldung(`Fertig: ${r.ordner} Ordner zusammengelegt, ${r.notizen} doppelte Notizen in den Papierkorb.`);
+    return render();
+  }
   if (a === 'korb-zurueck') return ausPapierkorb(el.closest('[data-korb]').dataset.korb);
   if (a === 'korb-weg') {
     if (!await ui.bestaetige('Endgültig löschen? Das lässt sich nicht mehr rückgängig machen.', 'Endgültig löschen', true)) return;
@@ -770,6 +792,7 @@ function render() {
   render();
   sync.start({
     gesperrt: () => offeneNotiz,
+    darfUmleiten: () => !editor && !document.querySelector('dialog[open]'),
     nachAbgleich: async ids => {
       for (const id of ids) {
         const n = store.note(id);
