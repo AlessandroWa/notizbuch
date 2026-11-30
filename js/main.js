@@ -26,6 +26,7 @@ function zaehleAlle() {
   return summe;
 }
 const SVG = {
+  aktualisieren: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   korb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8l1.6 2.3 2.7-.7.7 2.7 2.6 1-.9 2.6 1.8 2.1-2.2 1.7.3 2.8-2.8.2-1.2 2.5-2.5-1.2L12 21.2l-1.6-2.3-2.7.7-.7-2.7-2.6-1 .9-2.6L3.5 11l2.2-1.7-.3-2.8 2.8-.2 1.2-2.5 2.5 1.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
@@ -78,6 +79,8 @@ function zeichneSeite() {
   side.innerHTML = `
     <div class="side-oben">
       <img class="logo" src="icons/logo-walz.svg" alt="WALZ">
+      <span class="sp"></span>
+      <button class="rund aktualisieren" id="aktualisieren" data-a="aktualisieren" aria-label="Jetzt aktualisieren" title="Jetzt aktualisieren: mit OneDrive abgleichen">${SVG.aktualisieren}</button>
       <button class="rund" data-a="einstellungen" aria-label="Einstellungen" title="Einstellungen">${SVG.gear}</button>
     </div>
     <label class="suche">${SVG.lupe}<input type="search" id="suche" placeholder="Suchen" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label>
@@ -101,7 +104,27 @@ function syncText() {
   if (st.zuletzt) return 'OneDrive: abgeglichen ' + new Date(st.zuletzt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   return 'OneDrive: verbunden';
 }
+// Knopf "Jetzt aktualisieren": sofort abgleichen und nach neuer App-Version schauen
+async function aktualisieren() {
+  swReg?.update().catch(() => {});
+  if (!sync.eingerichtet()) return ui.meldung('Der OneDrive-Abgleich ist auf diesem Gerät noch nicht eingerichtet: Einstellungen › OneDrive-Abgleich.');
+  if (!navigator.onLine) return hinweis('Keine Internetverbindung – Änderungen werden später abgeglichen');
+  if (!sync.status.angemeldet) return sync.anmelden();
+  await sync.abgleichen();
+  if (sync.status.laeuft) await sync.abgleichen();
+  if (sync.anmeldungAbgelaufen()) return; // Hinweis oben erscheint, ggf. stille Erneuerung läuft
+  if (sync.status.fehler) return ui.meldung(sync.status.fehler);
+  hinweis('Alles aktuell · ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+  render();
+}
+
 function zeigeSync() {
+  const knopf = document.getElementById('aktualisieren');
+  if (knopf) {
+    knopf.classList.toggle('dreht', !!sync.status.laeuft);
+    knopf.classList.toggle('warnung', !!sync.status.fehler || (sync.eingerichtet() && !sync.status.angemeldet));
+    knopf.hidden = !sync.eingerichtet();
+  }
   let banner = document.getElementById('anmelde-banner');
   if (sync.anmeldungAbgelaufen() && !editor) {
     if (!banner) {
@@ -128,6 +151,7 @@ side.addEventListener('click', async e => {
     offen.has(id) ? offen.delete(id) : offen.add(id);
     merkeOffen(); zeichneSeite(); return;
   }
+  if (a === 'aktualisieren') return aktualisieren();
   if (a === 'einstellungen') { schliesseSeite(); return geh('#/einstellungen'); }
   if (a === 'papierkorb') { schliesseSeite(); return geh('#/papierkorb'); }
   if (a === 'neuer-ordner') return neuerOrdner(null);

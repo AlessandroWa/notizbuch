@@ -289,3 +289,12 @@ body.schreiben #anmelde-banner { display: none; }
 .einsortier-hinweis { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 6px 0 18px; padding: 12px 12px 12px 16px; border-radius: 14px;
   background: color-mix(in srgb, #2a9d8f 18%, var(--bg)); border: 1.5px solid color-mix(in srgb, #2a9d8f 55%, transparent); }
 .einsortier-hinweis span { flex: 1 1 300px; }
+
+/* Knopf Aktualisieren neben dem Logo */
+.side-oben .sp { flex: 1; }
+.side-oben { gap: 4px; }
+.aktualisieren { position: relative; }
+.aktualisieren.dreht svg { animation: drehen 1s linear infinite; }
+.aktualisieren.warnung::after { content: ''; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #e76f51; }
+@keyframes drehen { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aktualisieren.dreht svg { animation: none; opacity: .5; } }

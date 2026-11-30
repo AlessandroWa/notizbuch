@@ -247,6 +247,20 @@ pruefe(/Neu übernommen: 0/.test(bericht), 'Zweites Gerät übernimmt nichts dop
 dB = await daten(B.page);
 pruefe(dB.notes.filter(n => n.quelle?.includes('BV Cloud')).length === 1, 'Notiz aus OneDrive nur einmal vorhanden');
 
+// ---------- Knopf "Jetzt aktualisieren" ----------
+await B.page.goto(server.url + '#/ordner/' + notiz.folderId);
+await B.page.click('[data-a=neu]'); await B.page.click('.menue [data-k="notiz:liniert"]');
+await B.page.waitForSelector('.ed-title');
+await B.page.fill('.ed-title', 'Neu auf B'); await B.page.press('.ed-title', 'Enter');
+await B.page.click('[data-a=back]');
+await B.page.click('#aktualisieren');
+await B.page.waitForSelector('#hinweis.sichtbar');
+pruefe((await B.page.locator('#hinweis').innerText()).startsWith('Alles aktuell'), 'B: Knopf „Aktualisieren“ meldet „Alles aktuell“');
+await A.page.goto(server.url + '#/ordner/' + notiz.folderId);
+await A.page.click('#aktualisieren');
+await A.page.waitForSelector('.karte:has-text("Neu auf B")', { timeout: 15000 });
+pruefe(true, 'A: nach „Aktualisieren“ ist die neue Notiz von B sofort da');
+
 // ---------- Anmeldung nach 24 h abgelaufen ----------
 // a) stille Erneuerung klappt: App holt sich beim Abgleich selbst eine neue Anmeldung
 await A.page.goto(server.url + '#/ordner/' + notiz.folderId);
