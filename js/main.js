@@ -395,7 +395,7 @@ async function zeichneEinstellungen() {
     <h2>OneDrive-Abgleich</h2>
     ${sync.eingerichtet() ? `
       <p id="sync-status"></p>
-      <p>${sync.status.angemeldet ? `Angemeldet${sync.status.konto ? ' als ' + esc(sync.status.konto) : ''}. Alles wird im OneDrive-Ordner „Notizbuch“ gespeichert und mit deinen anderen Geräten abgeglichen.` : 'Mit dem Firmenkonto anmelden, dann werden alle Notizen automatisch im OneDrive-Ordner „Notizbuch“ gespeichert.'}</p>
+      <p>${sync.status.angemeldet ? `Angemeldet${sync.status.konto ? ' als ' + esc(sync.status.konto) : ''}. Alles wird im OneDrive-Ordner „Notizbuch“ gespeichert und mit deinen anderen Geräten abgeglichen. PDFs und Fotos, die du in OneDrive unter „Notizbuch-Eingang/Ordnername/“ ablegst, holt die App automatisch in diesen Ordner.` : 'Mit dem Firmenkonto anmelden, dann werden alle Notizen automatisch im OneDrive-Ordner „Notizbuch“ gespeichert.'}</p>
       <div class="reihe">${sync.status.angemeldet
         ? '<button class="knopf primaer" data-a="sync-jetzt">Jetzt abgleichen</button><button class="knopf" data-a="sync-ab">Abmelden</button>'
         : '<button class="knopf primaer" data-a="sync-an">Bei OneDrive anmelden</button>'}</div>`
@@ -832,6 +832,7 @@ function render() {
         if (!n) continue;
         try { const [p] = await store.loadPages(n); await store.saveThumb(id, await makeThumb(p)); } catch { /* Vorschau später */ }
       }
+      if (sync.status.eingangNeu) { hinweis(`${sync.status.eingangNeu} Datei${sync.status.eingangNeu === 1 ? '' : 'en'} aus dem OneDrive-Eingang übernommen`); sync.status.eingangNeu = 0; }
       const { art } = route();
       if (art === 'ordner' || art === 'suche') render();
       else if (art !== 'notiz') zeichneSeite();

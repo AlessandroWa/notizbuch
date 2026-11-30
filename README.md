@@ -23,6 +23,12 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Eingang (seit 0.7.5)
+PDFs und Fotos in OneDrive unter `Notizbuch-Eingang/<Ordner>/<Unterordner>/` holt die App beim Abgleich als Notiz in
+den passenden Ordner (vorhandener Pfad, sonst eindeutig gleichnamiger Ordner, sonst neu angelegt; ohne Ordner: To Do)
+und löscht sie danach im Eingang. Gleichen zwei Geräte gleichzeitig ab, gewinnt das erste Löschen, das andere verwirft
+seine Kopie. Die App schreibt nur in `Notizbuch` und löscht nur in `Notizbuch-Eingang`.
+
 ### Einrichtung OneDrive (einmalig, im Microsoft-Konto der Firma)
 1. https://entra.microsoft.com › Anwendungen › App-Registrierungen › **Neue Registrierung**
 2. Name `Notizbuch`, Kontotyp **Nur Konten in diesem Organisationsverzeichnis**

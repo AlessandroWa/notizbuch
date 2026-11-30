@@ -67,7 +67,12 @@ async function microsoft(route) {
     const ordner = [...new Set(unter.map(([k]) => k.slice(p.length + 1)).filter(r => r.includes('/')).map(r => r.split('/')[0]))].map(name => ({ name, folder: { childCount: 1 } }));
     return json(route, 200, { value: [...ordner, ...dateien] });
   }
-  if (m === 'DELETE') { ablage.delete(p); return route.fulfill({ status: 204, headers: CORS }); }
+  if (m === 'DELETE') {
+    const alt = ablage.get(p), im = req.headers()['if-match'];
+    if (!alt) return json(route, 404, { error: 'itemNotFound' });
+    if (im && im !== `"${alt.ver}"`) return json(route, 412, { error: 'precondition' });
+    ablage.delete(p); return route.fulfill({ status: 204, headers: CORS });
+  }
   const e = ablage.get(p);
   return e ? json(route, 200, item(p, e)) : json(route, 404, { error: 'itemNotFound' });
 }
@@ -260,6 +265,21 @@ await A.page.goto(server.url + '#/ordner/' + notiz.folderId);
 await A.page.click('#aktualisieren');
 await A.page.waitForSelector('.karte:has-text("Neu auf B")', { timeout: 15000 });
 pruefe(true, 'A: nach „Aktualisieren“ ist die neue Notiz von B sofort da');
+
+// ---------- Eingang: Dateien in OneDrive/Notizbuch-Eingang/<Ordner>/ ----------
+pruefe(ablage.has('Notizbuch-Eingang/LIES MICH.txt'), 'Eingangsordner mit Erklärung angelegt');
+nbPdf('Notizbuch-Eingang/Auftrag/BV Synctest/Rechnung Eingang.pdf', klein);
+nbPdf('Notizbuch-Eingang/Offen/Kunde Eingang/Angebot Eingang.pdf', klein);
+nbPdf('Notizbuch-Eingang/Lose.pdf', klein);
+// beide Geräte gleichen fast gleichzeitig ab: trotzdem nichts doppelt
+await Promise.all([A.page.evaluate(() => window.notizbuchSync.abgleichen()), B.page.evaluate(() => window.notizbuchSync.abgleichen())]);
+await abgleich(A.page); await abgleich(B.page); await abgleich(A.page);
+dA = await daten(A.page); dB = await daten(B.page);
+const ortA = x => x.notes.filter(n => /Eingang|Lose/.test(n.title)).map(n => { const p = []; for (let g = x.folders.find(f => f.id === n.folderId); g; g = x.folders.find(h => h.id === g.parentId)) p.unshift(g.name); return p.join('/') + '/' + n.title; }).sort();
+console.log('     A: ' + ortA(dA).join(' | '));
+pruefe(ortA(dA).length === 3 && ortA(dA).some(p => p.endsWith('BV Synctest/Rechnung Eingang')) && ortA(dA).includes('Offen/Kunde Eingang/Angebot Eingang') && ortA(dA).includes('To Do/Lose'), 'Eingang: Dateien in die richtigen Ordner übernommen (BV auch nach Verschieben gefunden)');
+pruefe(JSON.stringify(ortA(dA)) === JSON.stringify(ortA(dB)), 'Eingang: auf beiden Geräten gleich, nichts doppelt');
+pruefe(![...ablage.keys()].some(k => k.startsWith('Notizbuch-Eingang/') && k.endsWith('.pdf')), 'Eingang danach leer');
 
 // ---------- Anmeldung nach 24 h abgelaufen ----------
 // a) stille Erneuerung klappt: App holt sich beim Abgleich selbst eine neue Anmeldung

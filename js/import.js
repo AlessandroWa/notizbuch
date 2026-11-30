@@ -326,3 +326,13 @@ export async function ortFuerVerwaiste(n) {
   if (!n.quelle?.startsWith('notability:') || notabilityPfad(n.quelle).length < 2) return store.todoId();
   return zielFuer(notabilityPfad(n.quelle).slice(0, -1).map(t => t.normalize('NFC')), orteOhne(store.todoId()));
 }
+
+// ---------- Eingang (OneDrive-Ordner "Notizbuch-Eingang") ----------
+// Eine Datei aus dem Eingang als Notiz anlegen. Der Ordnerpfad im Eingang bestimmt den Zielordner
+// (vorhandener Pfad, sonst eindeutiger gleichnamiger Ordner, sonst wird er angelegt; ohne Pfad: To Do).
+export async function eingangsDatei({ pfad, name, datum, blob }) {
+  const pdf = /\.pdf$/i.test(name);
+  const b = new Blob([blob], { type: pdf ? 'application/pdf' : (blob.type || 'image/jpeg') });
+  const erg = await verarbeite([{ pfad: pfad.map(t => t.normalize('NFC')), titel: ohneEndung(name.normalize('NFC')), datum, quelle: null, bild: !pdf, blob: async () => b }], store.todoId(), () => {});
+  return erg.notizen === 1 ? erg.letzte : null;
+}

@@ -15,13 +15,14 @@
 import * as db from './db.js';
 import * as store from './store.js';
 import { uid } from './util.js';
-import { ortFuerVerwaiste } from './import.js';
+import { ortFuerVerwaiste, eingangsDatei } from './import.js';
 
 const STANDARD_CLIENT_ID = ''; // nach der App-Registrierung hier eintragen (oder in den Einstellungen)
 const STANDARD_MANDANT = 'marmor-walz.de';
 const SCOPES = 'offline_access User.Read Files.ReadWrite';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const WURZEL = 'Notizbuch';
+const EINGANG = 'Notizbuch-Eingang'; // hier abgelegte PDFs/Fotos holt die App in den passenden Ordner
 const KLEIN = 4 * 1024 * 1024; // bis 4 MB in einem Stück hochladen
 const STUECK = 320 * 1024 * 12; // größere Dateien in Stücken (Vielfaches von 320 KB)
 
@@ -206,6 +207,53 @@ export async function notabilityListe(melde = () => {}) {
   }));
 }
 
+// ---------- Eingang ----------
+const epfad = teile => `/me/drive/root:/${[EINGANG, ...teile].map(encodeURIComponent).join('/')}`;
+const EINGANG_DATEI = /\.(pdf|jpe?g|png|heic|heif|webp)$/i;
+const LIES_MICH = `Notizbuch-Eingang\n\nPDFs und Fotos, die hier abgelegt werden, holt die Notizbuch-App beim nächsten Abgleich\n(oder mit dem Aktualisieren-Knopf) als Notiz in den gleichnamigen Ordner und entfernt sie hier.\n\nBeispiel: Notizbuch-Eingang/Auftrag/BF Hintererweg HX/Rechnung.pdf\n→ Notiz \"Rechnung\" im Ordner Auftrag › BF Hintererweg HX (wird angelegt, falls es ihn nicht gibt).\nDirekt in diesem Ordner abgelegte Dateien landen im To Do.\n`;
+
+async function eingangListe() {
+  const out = [];
+  let gefunden = true;
+  async function lauf(teile) {
+    let url = epfad(teile) + ':/children?$top=999';
+    while (url) {
+      const j = await graph(url, { ok404: true });
+      if (!j) { if (!teile.length) gefunden = false; return; }
+      for (const it of j.value) {
+        if (it.folder) await lauf([...teile, it.name]);
+        else if (EINGANG_DATEI.test(it.name)) out.push({ teile: [...teile, it.name], item: it });
+      }
+      url = j['@odata.nextLink'];
+    }
+  }
+  await lauf([]);
+  return gefunden ? out : null;
+}
+
+// Gibt die Zahl der übernommenen Dateien zurück.
+async function abgleichEingang() {
+  const liste = await eingangListe();
+  if (liste === null) { // Eingang anlegen, mit kurzer Erklärung
+    await graph(epfad(['LIES MICH.txt']) + ':/content', { methode: 'PUT', body: new Blob([LIES_MICH], { type: 'text/plain' }), kopf: { 'Content-Type': 'text/plain' } });
+    return 0;
+  }
+  let n = 0;
+  for (const d of liste) {
+    const blob = await inhalt(d.item);
+    const noteId = await eingangsDatei({ pfad: d.teile.slice(0, -1), name: d.teile.at(-1), datum: Date.parse(d.item.lastModifiedDateTime) || Date.now(), blob });
+    if (!noteId) continue; // nicht lesbar: bleibt im Eingang liegen
+    try {
+      await graph(epfad(d.teile), { methode: 'DELETE', kopf: { 'If-Match': d.item.eTag } });
+      n++;
+    } catch (e) {
+      // ein anderes Gerät war schneller: unsere Kopie verwerfen
+      if (e.status === 404 || e.status === 412) await store.entferneNotiz(noteId); else throw e;
+    }
+  }
+  return n;
+}
+
 // ---------- Abgleich ----------
 let laeuft = null, nochmal = false;
 export function abgleichen() {
@@ -226,11 +274,14 @@ async function lauf() {
     const merke = () => db.put('meta', stand);
     const ordnerNeu = await abgleichIndex(stand, merke);
     const notizenNeu = await abgleichNotizen(stand, merke);
+    let ausEingang = 0;
+    try { ausEingang = await abgleichEingang(); } catch (e) { console.warn('Eingang:', e); }
+    if (ausEingang) { nochmal = true; setze({ eingangNeu: ausEingang }); } // neue Notizen gleich hochladen
     await abgleichDateien(stand, merke);
     stand.erstmals = false;
     await merke();
     setze({ laeuft: false, angemeldet: true, zuletzt: Date.now(), ausstehend: false });
-    if (ordnerNeu || notizenNeu.length) await hooks.nachAbgleich(notizenNeu);
+    if (ordnerNeu || notizenNeu.length || ausEingang) await hooks.nachAbgleich(notizenNeu);
   } catch (e) {
     console.warn('Abgleich:', e);
     if (e instanceof AnmeldungNoetig) {
