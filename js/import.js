@@ -291,3 +291,38 @@ export async function doppelteZusammenfuehren(melde = () => {}) {
   }
   return { ordner, notizen };
 }
+
+// ---------- To Do automatisch einsortieren ----------
+// Notizen aus Notability, die (z. B. nach dem Aufräumen von Ordnern) im To Do gelandet sind, kommen dorthin
+// zurück, wo ihre Geschwister aus demselben Notability-Ordner jetzt liegen – sonst in den gleichnamigen
+// Ordner, sonst nach dem Notability-Pfad. Eigene Notizen (ohne Notability-Herkunft) bleiben im To Do.
+function orteOhne(ausserOrdner) {
+  const orte = new Map();
+  for (const n of store.state.notes.values()) {
+    if (!n.quelle?.startsWith('notability:') || n.folderId === ausserOrdner || !store.folder(n.folderId)) continue;
+    const k = notabilityPfad(n.quelle).slice(0, -1).join('/').normalize('NFC');
+    if (!orte.has(k)) orte.set(k, new Map());
+    orte.get(k).set(n.folderId, (orte.get(k).get(n.folderId) || 0) + 1);
+  }
+  return orte;
+}
+
+export const einsortierbar = () => store.notesIn(store.todoId()).filter(n => n.quelle?.startsWith('notability:') && notabilityPfad(n.quelle).length > 1);
+
+export async function todoEinsortieren(melde = () => {}) {
+  const todo = store.todoId(), liste = einsortierbar();
+  const orte = orteOhne(todo);
+  let ok = 0, i = 0;
+  for (const n of liste) {
+    melde(`Notiz ${++i} von ${liste.length}`, i / liste.length, n.title);
+    const ziel = await zielFuer(notabilityPfad(n.quelle).slice(0, -1).map(t => t.normalize('NFC')), orte);
+    if (ziel && ziel !== todo) { await store.moveNote(n.id, ziel); ok++; }
+  }
+  return { ok, rest: store.notesIn(todo).length };
+}
+
+// Für den Abgleich: wohin mit einer Notiz, deren Ordner verschwunden ist?
+export async function ortFuerVerwaiste(n) {
+  if (!n.quelle?.startsWith('notability:') || notabilityPfad(n.quelle).length < 2) return store.todoId();
+  return zielFuer(notabilityPfad(n.quelle).slice(0, -1).map(t => t.normalize('NFC')), orteOhne(store.todoId()));
+}

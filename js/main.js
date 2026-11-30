@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as ui from './ui.js';
 import { exportiere, lies, stelleWiederHer } from './backup.js';
-import { importiere, importiereAusOneDrive, ordnungWiederherstellen, zaehleDoppelte, doppelteZusammenfuehren } from './import.js';
+import { importiere, importiereAusOneDrive, ordnungWiederherstellen, zaehleDoppelte, doppelteZusammenfuehren, einsortierbar, todoEinsortieren } from './import.js';
 import { VORLAGEN } from './vorlagen.js';
 import { notizAlsPdf } from './pdfexport.js';
 import { makeThumb } from './vorschau.js';
@@ -343,6 +343,7 @@ function zeichneOrdner(id) {
     pfad.map(p => `<a href="#/ordner/${p.id}">${esc(p.name)}</a>`).join('<span>›</span>'),
     `${unter.length || notizen.length ? '<button class="knopf klein" data-a="auswahl-an">Auswählen</button>' : ''}${importKnopf}<button class="rund" data-a="ordner-menue" aria-label="Ordner-Aktionen" title="Ordner-Aktionen">${SVG.mehr}</button>${neuKnopf}`) +
     `<h1>${ordnerSymbol(store.farbe(f), 44)}<span>${esc(f.name)}</span></h1>
+    ${f.system === 'todo' && einsortierbar().length ? `<div class="einsortier-hinweis"><span><b>${einsortierbar().length} Notizen aus Notability</b> liegen hier im To Do. Die App kann sie an ihren Platz zurücklegen.</span><button class="knopf klein primaer" data-a="todo-einsortieren">Automatisch einsortieren</button></div>` : ''}
     <p class="unterzeile">${[unter.length ? `${unter.length} Ordner` : '', notizen.length ? `${notizen.length} ${notizen.length === 1 ? 'Notiz' : 'Notizen'}` : ''].filter(Boolean).join(' · ') || 'leer'}</p>
     ${unter.length ? `<h2 class="abschnitt">Ordner</h2><section class="kacheln" aria-label="Unterordner">${unter.map(kachel).join('')}</section>` : ''}
     ${notizen.length ? `<h2 class="abschnitt">Notizen</h2><section class="karten" aria-label="Notizen">${notizen.map(n => karte(n)).join('')}</section>`
@@ -489,6 +490,14 @@ main.addEventListener('click', async e => {
   if (!a && el.dataset.ordner) return geh('#/ordner/' + el.dataset.ordner);
   const nid = el.closest('[data-notiz]')?.dataset.notiz;
   if (a === 'seite') return document.body.classList.toggle('side-offen');
+  if (a === 'todo-einsortieren') {
+    const f = ui.fortschritt('Wird einsortiert');
+    let r;
+    try { r = await todoEinsortieren((t, x, k) => f.setze(t, x, k)); } catch (err) { f.zu(); return ui.meldung('Fehler: ' + (err.message || err)); }
+    f.zu();
+    await ui.meldung(`${r.ok} Notizen einsortiert.` + (r.rest ? ` ${r.rest} bleiben im To Do (eigene Notizen oder ohne passenden Ordner).` : ''));
+    return render();
+  }
   if (a === 'auswahl-an') { auswahl = { ordner: aktuellerOrdner, set: new Set() }; return markiereAuswahl(); }
   if (a === 'oeffnen') return geh('#/notiz/' + nid);
   if (a === 'neu') return neuMenue(el);

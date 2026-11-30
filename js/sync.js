@@ -15,6 +15,7 @@
 import * as db from './db.js';
 import * as store from './store.js';
 import { uid } from './util.js';
+import { ortFuerVerwaiste } from './import.js';
 
 const STANDARD_CLIENT_ID = ''; // nach der App-Registrierung hier eintragen (oder in den Einstellungen)
 const STANDARD_MANDANT = 'marmor-walz.de';
@@ -268,8 +269,8 @@ async function abgleichIndex(stand, merke) {
     let geaendert = neu.length > 0 || weg.length > 0;
     if (geaendert) await store.uebernehmeOrdner(neu, weg);
     await store.merkeGeloescht(grab);
-    // Notizen in verschwundenen Ordnern landen in "To Do"
-    for (const n of store.state.notes.values()) if (!store.folder(n.folderId)) await store.updateNote(n.id, { folderId: store.todoId() }, { touch: false });
+    // Notizen in verschwundenen Ordnern: an ihren Notability-Platz (oder zu den Geschwistern), sonst To Do
+    for (const n of [...store.state.notes.values()]) if (!store.folder(n.folderId)) await store.updateNote(n.id, { folderId: await ortFuerVerwaiste(n) }, { touch: false });
     // hochladen, wenn sich etwas gegenüber OneDrive geändert hat
     const index = { format: 'notizbuch-index', version: 1, ordner: [...alle.values()], geloescht: grab };
     if (JSON.stringify({ o: fern.ordner, g: fern.geloescht }) !== JSON.stringify({ o: index.ordner, g: index.geloescht }) || !r) {
