@@ -298,3 +298,16 @@ body.schreiben #anmelde-banner { display: none; }
 .aktualisieren.warnung::after { content: ''; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #e76f51; }
 @keyframes drehen { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .aktualisieren.dreht svg { animation: none; opacity: .5; } }
+
+/* Schnell-Knöpfe (Teilen, X) auf Notiz-Karten und Ordner-Kacheln, nur beim Überfahren mit der Maus */
+.kachel, .karte { position: relative; }
+.schnell { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.schnell button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  background: rgba(40,38,39,.88); color: #fff; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.schnell button svg { width: 18px; height: 18px; }
+.schnell button:hover { background: #2f2d2e; }
+.schnell button.x:hover { background: var(--gefahr); border-color: var(--gefahr); }
+@media (hover: hover) {
+  .kachel:hover .schnell, .karte:hover .schnell, .kachel:focus-within .schnell, .karte:focus-within .schnell { opacity: 1; pointer-events: auto; }
+}
+.waehlbar .schnell { display: none; }

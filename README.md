@@ -23,6 +23,11 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Schnell-Knöpfe beim Überfahren (seit 0.7.7)
+Mit der Maus über eine Notiz oder einen Ordner fahren: oben rechts erscheinen Teilen (als PDF; beim Ordner alle Notizen
+inkl. Unterordner in einem PDF) und X (ohne Nachfrage in den Papierkorb, mit „Rückgängig“). Auf dem iPad bleiben die
+bisherigen Menüs (… bzw. Ordner-Aktionen).
+
 ### Löschen im Editor (seit 0.7.6)
 Papierkorb-Knopf oben rechts in der offenen Notiz: löscht ohne Nachfrage, die Notiz kommt 30 Tage in den Papierkorb,
 unten erscheint kurz „Rückgängig“.

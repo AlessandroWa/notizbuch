@@ -26,6 +26,8 @@ function zaehleAlle() {
   return summe;
 }
 const SVG = {
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  teilen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v7.5h14V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   aktualisieren: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   korb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -336,9 +338,16 @@ const zaehler = id => {
   return o ? `${t} · ${o} Ordner` : t;
 };
 
-const kachel = f => `<button class="kachel" data-ordner="${f.id}" data-zieh="ordner:${f.id}" style="--farbe:${store.farbe(f)}">${ordnerSymbol(store.farbe(f), 34)}<b>${esc(f.name)}</b><span>${zaehler(f.id)}</span></button>`;
+// Beim Überfahren mit der Maus: Teilen (als PDF) und X (ohne Nachfrage in den Papierkorb)
+const schnell = (art, name, loeschbar = true) => `<div class="schnell">
+  <button data-a="${art}-teilen" title="Als PDF teilen" aria-label="${esc(name)} als PDF teilen">${SVG.teilen}</button>
+  ${loeschbar ? `<button data-a="${art}-x" class="x" title="Löschen (Papierkorb)" aria-label="${esc(name)} löschen">${SVG.x}</button>` : ''}
+</div>`;
+
+const kachel = f => `<div class="kachel" role="button" tabindex="0" data-ordner="${f.id}" data-zieh="ordner:${f.id}" style="--farbe:${store.farbe(f)}">${schnell('ordner', f.name, !f.system)}${ordnerSymbol(store.farbe(f), 34)}<b>${esc(f.name)}</b><span>${zaehler(f.id)}</span></div>`;
 
 const karte = (n, unterzeile = datum(n.updatedAt)) => `<article class="karte" data-notiz="${n.id}" data-zieh="notiz:${n.id}">
+  ${schnell('notiz', n.title)}
   <button class="karte-bild" data-a="oeffnen" aria-label="${esc(n.title)} öffnen"><img alt="" data-thumb="${n.id}" hidden></button>
   <div class="karte-fuss">
     <div class="karte-text"><b>${esc(n.title)}</b><span><i style="background:${store.farbe(store.folder(n.folderId))}"></i>${esc(unterzeile)}</span></div>
@@ -511,11 +520,14 @@ async function ladeVorschauen(nur = null) {
 }
 
 // ---------- Aktionen im Hauptbereich ----------
+main.addEventListener('keydown', e => { // Ordner-Kachel ist ein div: mit Enter/Leertaste öffnen
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.kachel[data-ordner]')) { e.preventDefault(); e.target.click(); }
+});
 main.addEventListener('click', async e => {
   if (e.target.closest('.ed')) return; // Klicks im Editor behandelt der Editor selbst
   if (auswahl) {
     const z = e.target.closest('[data-zieh]');
-    if (z && !e.target.closest('[data-a=notiz-menue]')) {
+    if (z && !e.target.closest('[data-a=notiz-menue], .schnell')) {
       e.preventDefault();
       auswahl.set.has(z.dataset.zieh) ? auswahl.set.delete(z.dataset.zieh) : auswahl.set.add(z.dataset.zieh);
       markiereAuswahl();
@@ -542,6 +554,10 @@ main.addEventListener('click', async e => {
   if (a === 'importieren') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf,image/*', d => uebernehme(d, ziel)); }
   if (a === 'ordner-menue') return ordnerMenue(el, aktuellerOrdner);
   if (a === 'notiz-menue') return notizMenue(el, nid);
+  if (a === 'notiz-teilen') return alsPdf(nid);
+  if (a === 'notiz-x') return notizWeg(nid);
+  if (a === 'ordner-teilen') return ordnerAlsPdf(el.closest('[data-ordner]').dataset.ordner);
+  if (a === 'ordner-x') return ordnerWeg(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'sicherung') return exportieren(el);
   if (a === 'ordnung') {
     if (!await ui.bestaetige('ACHTUNG: Das macht dein eigenes Einsortieren rückgängig! Alle aus Notability übernommenen Notizen wandern zurück in ihre ursprünglichen Notability-Ordner, auch die, die du selbst verschoben hast. Doppelte ohne eigene Handschrift werden entfernt, leere Ordner aufgeräumt. Nur benutzen, wenn alles durcheinander ist.', 'Trotzdem zurücksetzen', true)) return;
@@ -650,6 +666,41 @@ async function alsPdf(id) {
   catch (err) { f.zu(); return ui.meldung('PDF-Export fehlgeschlagen: ' + (err.message || err)); }
   f.zu();
   await gibDatei(datei, `PDF „${n.title}“ ist fertig`);
+}
+
+// Ganzer Ordner (mit Unterordnern) als ein PDF
+async function ordnerAlsPdf(id) {
+  const f = store.folder(id);
+  if (!f) return;
+  const notizen = [];
+  const sammle = fid => { notizen.push(...store.notesIn(fid)); for (const u of store.children(fid)) sammle(u.id); };
+  sammle(id);
+  if (!notizen.length) return ui.meldung(`Im Ordner „${f.name}“ sind keine Notizen.`);
+  const fo = ui.fortschritt('PDF wird erstellt');
+  let datei;
+  try {
+    const pages = [];
+    for (const n of notizen) pages.push(...await store.loadPages(n));
+    datei = await notizAlsPdf(f.name, pages, (t, x) => fo.setze(t, x));
+  } catch (err) { fo.zu(); return ui.meldung('PDF-Export fehlgeschlagen: ' + (err.message || err)); }
+  fo.zu();
+  await gibDatei(datei, `PDF „${f.name}“ (${notizen.length} Notiz${notizen.length === 1 ? '' : 'en'}) ist fertig`);
+}
+
+// X auf Karte/Kachel: ohne Nachfrage in den Papierkorb, mit "Rückgängig"
+async function notizWeg(id) {
+  const n = store.note(id);
+  if (!n) return;
+  const eintrag = await store.notizInPapierkorb(id);
+  angebotRueckgaengig(`„${n.title}“ gelöscht`, eintrag);
+  render();
+}
+async function ordnerWeg(id) {
+  const f = store.folder(id);
+  if (!f || f.system) return;
+  const eintrag = await store.ordnerInPapierkorb(id);
+  angebotRueckgaengig(`Ordner „${f.name}“ gelöscht`, eintrag);
+  render();
 }
 
 async function zeigeImportBericht(erg) {
