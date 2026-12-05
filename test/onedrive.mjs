@@ -14,6 +14,7 @@ const browser = await chromium.launch();
 const ablage = new Map(); // Pfad -> {daten: Buffer, typ, ver}
 const uploads = new Map();
 let anfragen = 0;
+const linkAnfragen = [];
 let refreshAbgelaufen = false, stillGeht = true, stillVersuche = 0;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 const item = (p, e) => ({ name: p.split('/').pop(), eTag: `"${e.ver}"`, size: e.daten.length, file: { mimeType: e.typ }, '@microsoft.graph.downloadUrl': 'https://download.fake/' + encodeURIComponent(p) });
@@ -59,6 +60,7 @@ async function microsoft(route) {
     ablage.set(p, e);
     return json(route, 201, item(p, e));
   }
+  if (aktion === 'createLink' && m === 'POST') { linkAnfragen.push({ p, body: JSON.parse(req.postData()) }); return json(route, 200, { link: { webUrl: 'https://link.fake/' + encodeURIComponent(p) } }); }
   if (aktion === 'createUploadSession') return json(route, 200, { uploadUrl: 'https://upload.fake/' + encodeURIComponent(p) });
   if (aktion === 'children') {
     const unter = [...ablage.entries()].filter(([k]) => k.startsWith(p + '/'));
@@ -340,6 +342,24 @@ dA = await daten(A.page);
 const p2 = pfade(dA);
 pruefe(p2.filter(p => p === 'Auftrag/BV Doppelt').length === 1 && p2.filter(p => p === 'Auftrag/BV Doppelt/Pläne').length === 1, 'Doppelte Ordner zusammengelegt (' + zf + ')');
 pruefe(dA.notes.filter(n => ['n1', 'n2'].includes(n.id)).length === 1 && dA.notes.some(n => n.id === 'n3'), 'Doppelte Notiz ohne Handschrift entfernt, Notiz mit Handschrift bleibt');
+
+// ---------- Ordner an Teams senden ----------
+await A.page.goto(server.url + '#/ordner/' + dA.folders.find(f => f.name === 'BV Doppelt').id);
+await A.page.waitForSelector('h1:has-text("BV Doppelt")');
+const geoeffnet = [];
+await A.page.exposeFunction('merkeOeffnen', u => geoeffnet.push(u));
+await A.page.evaluate(() => { window.open = u => { window.merkeOeffnen(u); return {}; }; });
+await A.page.click('[data-a=ordner-menue]'); await A.page.click('.menue [data-k=teams]');
+await A.page.click('.dlg .primaer'); // Weiter
+await A.page.waitForSelector('.dlg:not(.fortschritt) .primaer:has-text("In Teams teilen")', { timeout: 20000 });
+await A.page.click('.dlg .primaer');
+await A.page.waitForTimeout(300);
+const versand = [...ablage.keys()].filter(k => k.startsWith('Notizbuch-Versand/'));
+pruefe(versand.length === 2 && versand.some(k => /^Notizbuch-Versand\/BV Doppelt \d{4}-\d\d-\d\d \d\d\.\d\d\/n3\.pdf$/.test(k)) && versand.some(k => k.endsWith('/Pläne/n1.pdf') || k.endsWith('/Pläne/n2.pdf')),
+  'Teams: Einzel-PDFs mit Unterordner in Notizbuch-Versand (' + versand.join(', ') + ')');
+pruefe(versand.every(k => ablage.get(k).daten.slice(0, 5).toString() === '%PDF-'), 'Teams: Dateien sind PDFs');
+pruefe(linkAnfragen.length === 1 && linkAnfragen[0].body.scope === 'organization' && linkAnfragen[0].body.type === 'view', 'Teams: Link nur für die Firma, nur ansehen');
+pruefe(geoeffnet.length === 1 && geoeffnet[0].startsWith('https://teams.microsoft.com/share?href=https%3A%2F%2Flink.fake%2F'), 'Teams: „In Teams teilen“ wird geöffnet');
 
 const logs = [...A.page.logs, ...B.page.logs].filter(l => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::/.test(l));
 pruefe(logs.length === 0, 'Keine JavaScript-Fehler' + (logs.length ? ':\n  ' + logs.join('\n  ') : ''));

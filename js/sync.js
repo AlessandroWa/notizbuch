@@ -138,14 +138,15 @@ async function graph(pfad, { methode = 'GET', body, kopf = {}, ok404 = false } =
 }
 const pfad = teile => `/me/drive/root:/${[WURZEL, ...teile].map(encodeURIComponent).join('/')}`;
 
-async function hochladen(teile, blob, ifMatch) {
+async function hochladen(teile, blob, ifMatch) { return ladeHoch(pfad(teile), blob, ifMatch); }
+async function ladeHoch(ziel, blob, ifMatch) {
   if (blob.size <= KLEIN) {
-    return graph(pfad(teile) + ':/content', {
+    return graph(ziel + ':/content', {
       methode: 'PUT', body: blob,
       kopf: { 'Content-Type': blob.type || 'application/octet-stream', ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
     });
   }
-  const s = await graph(pfad(teile) + ':/createUploadSession', {
+  const s = await graph(ziel + ':/createUploadSession', {
     methode: 'POST', body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }), kopf: { 'Content-Type': 'application/json' },
   });
   let antwort = null;
@@ -178,6 +179,24 @@ async function liste(teile) {
   return out;
 }
 const loesche = teile => graph(pfad(teile), { methode: 'DELETE', ok404: true });
+
+// ---------- Versand (z. B. per Teams) ----------
+// Ein Ordner wird als Einzel-PDFs nach OneDrive "Notizbuch-Versand/<Name Datum>/…" kopiert, dann gibt es einen
+// Link, den nur Leute aus der eigenen Firma öffnen können (nur ansehen).
+const VERSAND = 'Notizbuch-Versand';
+export const dateiName = t => (t || 'Ohne Titel').replace(/["*:<>?/\\|\u0000-\u001f]/g, '-').replace(/[. ]+$/, '').trim().slice(0, 120) || 'Ohne Titel';
+const vpfad = teile => `/me/drive/root:/${[VERSAND, ...teile].map(encodeURIComponent).join('/')}`;
+export function versandBereit() {
+  if (!eingerichtet() || !status.angemeldet) throw new Error('Dafür muss der OneDrive-Abgleich eingerichtet und angemeldet sein (Einstellungen).');
+  if (!navigator.onLine) throw new Error('Dafür braucht es eine Internetverbindung.');
+}
+export async function versandDatei(teile, blob) { await ladeHoch(vpfad(teile), blob); }
+export async function versandLink(wurzel) {
+  const j = await graph(vpfad([wurzel]) + ':/createLink', {
+    methode: 'POST', body: JSON.stringify({ type: 'view', scope: 'organization' }), kopf: { 'Content-Type': 'application/json' },
+  });
+  return j.link.webUrl;
+}
 
 // ---------- Notability-Ordner lesen (für den Import) ----------
 // Nur lesende Zugriffe außerhalb von "Notizbuch": Liste der PDFs im OneDrive-Ordner "Notability".

@@ -23,6 +23,12 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Ordner an Teams senden (seit 0.7.9)
+Ordner-Kachel (Maus drüber, Papierflieger) oder Ordner-Aktionen › „An Teams senden …“: jede Notiz wird als eigenes PDF
+nach OneDrive `Notizbuch-Versand/<Ordner Datum Uhrzeit>/…` gelegt (Unterordner bleiben). Dann erzeugt die App einen Link,
+den nur Leute aus der Firma ansehen können, kopiert ihn und öffnet „In Teams teilen“ – dort Person oder Chat wählen.
+Braucht keine zusätzliche Berechtigung (Files.ReadWrite reicht). Der Abgleich fasst `Notizbuch-Versand` nie an.
+
 ### Blättern im Editor (seit 0.7.8)
 In einer offenen Notiz führen die Pfeile links/rechts (Mitte des Bildschirms) zur vorherigen/nächsten Notiz im selben
 Ordner, in der Reihenfolge der Ordneransicht. Am Anfang bzw. Ende fehlt der jeweilige Pfeil.

@@ -26,6 +26,7 @@ function zaehleAlle() {
   return summe;
 }
 const SVG = {
+  senden: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3.5L10.5 13.5M21 3.5l-6.5 17-4-7-7-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   teilen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v7.5h14V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   aktualisieren: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -340,6 +341,7 @@ const zaehler = id => {
 
 // Beim Überfahren mit der Maus: Teilen (als PDF) und X (ohne Nachfrage in den Papierkorb)
 const schnell = (art, name, loeschbar = true) => `<div class="schnell">
+  ${art === 'ordner' ? `<button data-a="ordner-teams" title="An Teams senden (alle Notizen als PDFs)" aria-label="${esc(name)} an Teams senden">${SVG.senden}</button>` : ''}
   <button data-a="${art}-teilen" title="Als PDF teilen" aria-label="${esc(name)} als PDF teilen">${SVG.teilen}</button>
   ${loeschbar ? `<button data-a="${art}-x" class="x" title="Löschen (Papierkorb)" aria-label="${esc(name)} löschen">${SVG.x}</button>` : ''}
 </div>`;
@@ -565,6 +567,7 @@ main.addEventListener('click', async e => {
   if (a === 'notiz-teilen') return alsPdf(nid);
   if (a === 'notiz-x') return notizWeg(nid);
   if (a === 'ordner-teilen') return ordnerAlsPdf(el.closest('[data-ordner]').dataset.ordner);
+  if (a === 'ordner-teams') return ordnerAnTeams(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'ordner-x') return ordnerWeg(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'sicherung') return exportieren(el);
   if (a === 'ordnung') {
@@ -695,6 +698,48 @@ async function ordnerAlsPdf(id) {
   await gibDatei(datei, `PDF „${f.name}“ (${notizen.length} Notiz${notizen.length === 1 ? '' : 'en'}) ist fertig`);
 }
 
+// Ganzer Ordner an Teams: jede Notiz als eigenes PDF nach OneDrive „Notizbuch-Versand“, Unterordner bleiben,
+// dann Firmen-Link erzeugen und „In Teams teilen“ öffnen (dort Person/Chat wählen).
+async function ordnerAnTeams(id) {
+  const f = store.folder(id);
+  if (!f) return;
+  try { sync.versandBereit(); } catch (err) { return ui.meldung(err.message); }
+  const liste = [];
+  const sammle = (fid, teile) => {
+    const namen = new Map();
+    for (const n of store.notesIn(fid)) {
+      let name = sync.dateiName(n.title);
+      const k = name.toLocaleLowerCase('de'), z = (namen.get(k) || 0) + 1; namen.set(k, z);
+      if (z > 1) name += ` (${z})`;
+      liste.push({ n, teile: [...teile, name + '.pdf'] });
+    }
+    for (const u of store.children(fid)) sammle(u.id, [...teile, sync.dateiName(u.name)]);
+  };
+  const jetzt = new Date(), zwei = x => String(x).padStart(2, '0');
+  const wurzel = `${sync.dateiName(f.name)} ${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())} ${zwei(jetzt.getHours())}.${zwei(jetzt.getMinutes())}`;
+  sammle(id, [wurzel]);
+  if (!liste.length) return ui.meldung(`Im Ordner „${f.name}“ sind keine Notizen.`);
+  if (!await ui.bestaetige(`Ordner „${f.name}“ an Teams senden? ${liste.length} Notiz${liste.length === 1 ? ' wird' : 'en werden'} als PDF in dein OneDrive (Ordner „Notizbuch-Versand“) gelegt. Danach wählst du in Teams, an wen.`, 'Weiter')) return;
+  const fo = ui.fortschritt('Wird für Teams vorbereitet');
+  let link;
+  try {
+    for (let i = 0; i < liste.length; i++) {
+      const { n, teile } = liste[i];
+      fo.setze(`PDF ${i + 1} von ${liste.length}`, i / liste.length, teile.slice(1).join(' › '));
+      const datei = await notizAlsPdf(n.title, await store.loadPages(n));
+      await sync.versandDatei(teile, datei);
+    }
+    fo.setze('Link wird erstellt', 1);
+    link = await sync.versandLink(wurzel);
+  } catch (err) { fo.zu(); return ui.meldung('Senden fehlgeschlagen: ' + (err.message || err)); }
+  fo.zu();
+  try { await navigator.clipboard?.writeText(link); } catch { /* nicht schlimm */ }
+  if (!await ui.bestaetige(`Fertig: ${liste.length} PDF${liste.length === 1 ? '' : 's'} liegen bereit. Jetzt in Teams auswählen, an wen der Ordner geht. (Der Link ist auch kopiert und funktioniert nur für Leute aus der Firma.)`, 'In Teams teilen')) return;
+  const url = 'https://teams.microsoft.com/share?href=' + encodeURIComponent(link) + '&msgText=' + encodeURIComponent(`Ordner „${f.name}“`);
+  const w = window.open(url, '_blank');
+  if (w) w.opener = null; else location.href = url;
+}
+
 // X auf Karte/Kachel: ohne Nachfrage in den Papierkorb, mit "Rückgängig"
 async function notizWeg(id) {
   const n = store.note(id);
@@ -793,11 +838,13 @@ async function neuerOrdner(parentId) {
 async function ordnerMenue(knopf, id) {
   const f = store.folder(id);
   const k = await ui.menue(knopf, [
-    { k: 'mehrere', t: 'Mehrere auswählen' }, { k: 'neu', t: 'Unterordner anlegen' }, { k: 'name', t: 'Umbenennen' }, { k: 'farbe', t: 'Farbe ändern' },
+    { k: 'mehrere', t: 'Mehrere auswählen' }, { k: 'teams', t: 'An Teams senden …' }, { k: 'pdf', t: 'Als ein PDF teilen' }, { k: 'neu', t: 'Unterordner anlegen' }, { k: 'name', t: 'Umbenennen' }, { k: 'farbe', t: 'Farbe ändern' },
     ...(f.parentId && f.eigeneFarbe ? [{ k: 'farbe-erben', t: 'Farbe wie Hauptordner' }] : []),
     ...(f.system ? [] : [{ k: 'move', t: 'Verschieben nach …' }, { k: 'einsortieren', t: 'In vorhandene Ordner einsortieren' }, '-', { k: 'del', t: 'Ordner löschen', gefahr: true }]),
   ]);
   if (k === 'mehrere') { auswahl = { ordner: id, set: new Set() }; return markiereAuswahl(); }
+  if (k === 'teams') return ordnerAnTeams(id);
+  if (k === 'pdf') return ordnerAlsPdf(id);
   if (k === 'neu') return neuerOrdner(id);
   if (k === 'name') { const n = await ui.frage('Ordner umbenennen', f.name, 'Speichern'); if (n) await store.updateFolder(id, { name: n }); }
   if (k === 'farbe') { const c = await ui.waehleFarbe(store.farbe(f)); if (c) await store.updateFolder(id, { color: c, eigeneFarbe: !!f.parentId }); }
