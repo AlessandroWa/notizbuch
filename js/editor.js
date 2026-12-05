@@ -51,10 +51,11 @@ const ICON = {
   text: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   foto: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
   teilen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 11H5v9h14v-9h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  korb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onAddPage, onSaveThumb, onAddFile, onExport, neueSeite }) {
+export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onAddPage, onSaveThumb, onAddFile, onExport, onDelete, neueSeite }) {
   let W = ladeWerkzeug();
   if (W.tool === 'eraser' || W.tool === 'lasso') W.tool = 'pen';
   const merke = () => localStorage.setItem(LS, JSON.stringify(W));
@@ -74,6 +75,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
         <button data-a="paper" class="txt" title="Papier wechseln"></button>
         <button data-a="penonly" class="txt" title="Finger blättert nur, nur der Stift schreibt">Nur Stift</button>
         <button data-a="export" title="Als PDF exportieren" aria-label="Als PDF exportieren">${ICON.teilen}</button>
+        <button data-a="loeschen" class="gefahr" title="Notiz löschen (kommt in den Papierkorb)" aria-label="Notiz löschen">${ICON.korb}</button>
       </div>
       <div class="ed-zeile">
         <div class="grp" data-g="tools">
@@ -173,6 +175,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     else if (b.dataset.a === 'symbole') W.symbole = !W.symbole;
     else if (b.dataset.a === 'foto') { fotoInput.click(); return; }
     else if (b.dataset.a === 'export') { sichern().then(() => onExport()); return; }
+    else if (b.dataset.a === 'loeschen') { onDelete?.(); return; }
     else if (b.dataset.a === 'massstab') {
       const p = slots[mitte].p, alt = p.massstab || STANDARD_MASSSTAB;
       p.massstab = MASSSTAEBE[(MASSSTAEBE.indexOf(alt) + 1) % MASSSTAEBE.length];

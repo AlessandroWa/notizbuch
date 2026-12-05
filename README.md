@@ -23,6 +23,10 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Löschen im Editor (seit 0.7.6)
+Papierkorb-Knopf oben rechts in der offenen Notiz: löscht ohne Nachfrage, die Notiz kommt 30 Tage in den Papierkorb,
+unten erscheint kurz „Rückgängig“.
+
 ### Eingang (seit 0.7.5)
 PDFs und Fotos in OneDrive unter `Notizbuch-Eingang/<Ordner>/<Unterordner>/` holt die App beim Abgleich als Notiz in
 den passenden Ordner (vorhandener Pfad, sonst eindeutig gleichnamiger Ordner, sonst neu angelegt; ohne Ordner: To Do)

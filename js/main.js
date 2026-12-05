@@ -454,9 +454,23 @@ async function oeffneNotiz(id) {
     onAddPage: p => store.addPage(p),
     onAddFile: (blob, typ) => store.addFile(id, blob, typ),
     onExport: () => alsPdf(id),
+    onDelete: () => loescheOffeneNotiz(id),
     neueSeite: paper => store.newPage(id, paper),
     onSaveThumb: b => store.saveThumb(id, b),
   });
+}
+
+// Löschen-Knopf im Editor: ohne Nachfrage in den Papierkorb, zurück zum Ordner, mit "Rückgängig"
+async function loescheOffeneNotiz(id) {
+  const n = store.note(id);
+  if (!n || editor === null) return;
+  const e = editor; editor = null;
+  await e.close();
+  offeneNotiz = null;
+  const eintrag = await store.notizInPapierkorb(id);
+  sync.geaendert();
+  geh('#/ordner/' + (store.folder(n.folderId) ? n.folderId : store.todoId()));
+  angebotRueckgaengig(`„${n.title}“ gelöscht`, eintrag);
 }
 
 // Vorschaubilder nachladen (Blob aus IndexedDB, als Objekt-URL zwischengespeichert)
