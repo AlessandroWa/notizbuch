@@ -464,9 +464,17 @@ async function oeffneNotiz(id) {
     onAddFile: (blob, typ) => store.addFile(id, blob, typ),
     onExport: () => alsPdf(id),
     onDelete: () => loescheOffeneNotiz(id),
+    nachbarn: { zurueck: nachbar(n, -1)?.title, weiter: nachbar(n, 1)?.title },
+    onBlaettern: r => { const z = nachbar(store.note(id) || n, r); if (z) geh('#/notiz/' + z.id, true); },
     neueSeite: paper => store.newPage(id, paper),
     onSaveThumb: b => store.saveThumb(id, b),
   });
+}
+
+// Nächste/vorherige Notiz im selben Ordner (Reihenfolge wie in der Ordneransicht)
+function nachbar(n, r) {
+  const liste = store.notesIn(n.folderId), i = liste.findIndex(x => x.id === n.id);
+  return i < 0 ? null : liste[i + r] || null;
 }
 
 // Löschen-Knopf im Editor: ohne Nachfrage in den Papierkorb, zurück zum Ordner, mit "Rückgängig"

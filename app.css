@@ -311,3 +311,12 @@ body.schreiben #anmelde-banner { display: none; }
   .kachel:hover .schnell, .karte:hover .schnell, .kachel:focus-within .schnell, .karte:focus-within .schnell { opacity: 1; pointer-events: auto; }
 }
 .waehlbar .schnell { display: none; }
+
+/* Blättern zur nächsten/vorherigen Notiz im Ordner */
+.ed-blaettern { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center; padding: 0; background: rgba(66,64,65,.82); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.ed-blaettern svg { width: 26px; height: 26px; }
+.ed-blaettern.zurueck { left: calc(12px + var(--sl)); }
+.ed-blaettern.weiter { right: calc(12px + var(--sr)); }
+.ed-blaettern.weiter svg { transform: scaleX(-1); }
+.ed-blaettern:hover { background: rgba(47,45,46,.95); }

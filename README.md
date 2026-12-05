@@ -23,6 +23,10 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Blättern im Editor (seit 0.7.8)
+In einer offenen Notiz führen die Pfeile links/rechts (Mitte des Bildschirms) zur vorherigen/nächsten Notiz im selben
+Ordner, in der Reihenfolge der Ordneransicht. Am Anfang bzw. Ende fehlt der jeweilige Pfeil.
+
 ### Schnell-Knöpfe beim Überfahren (seit 0.7.7)
 Mit der Maus über eine Notiz oder einen Ordner fahren: oben rechts erscheinen Teilen (als PDF; beim Ordner alle Notizen
 inkl. Unterordner in einem PDF) und X (ohne Nachfrage in den Papierkorb, mit „Rückgängig“). Auf dem iPad bleiben die

@@ -55,7 +55,7 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onAddPage, onSaveThumb, onAddFile, onExport, onDelete, neueSeite }) {
+export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onAddPage, onSaveThumb, onAddFile, onExport, onDelete, nachbarn = {}, onBlaettern, neueSeite }) {
   let W = ladeWerkzeug();
   if (W.tool === 'eraser' || W.tool === 'lasso') W.tool = 'pen';
   const merke = () => localStorage.setItem(LS, JSON.stringify(W));
@@ -110,6 +110,8 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
         <button data-k="dup">Duplizieren</button><button data-k="masse">Maße …</button><button data-k="del" class="gefahr">Löschen</button>
       </div>
       <button class="ed-zoom" hidden title="Zoom zurücksetzen"></button>
+      ${nachbarn.zurueck ? `<button class="ed-blaettern zurueck" data-r="-1" title="Vorherige Notiz: ${esc(nachbarn.zurueck)}" aria-label="Vorherige Notiz">${ICON.back}</button>` : ''}
+      ${nachbarn.weiter ? `<button class="ed-blaettern weiter" data-r="1" title="Nächste Notiz: ${esc(nachbarn.weiter)}" aria-label="Nächste Notiz">${ICON.back}</button>` : ''}
       <div class="ed-seitenzahl" aria-live="off"></div>
     </div>
     <input type="file" accept="image/*" multiple hidden class="ed-foto">
@@ -999,9 +1001,10 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     radZoom.t = setTimeout(() => { const r = radZoom; radZoom = null; zoom = r.z0 * r.f; layout({ ...r.anker, sx: m.x, sy: m.y }); }, 160);
   }
   zoomKnopf.addEventListener('click', () => { zoom = 1; layout(ankerBei(vw / 2, vh / 2)); });
+  root.querySelectorAll('.ed-blaettern').forEach(b => b.addEventListener('click', () => onBlaettern?.(+b.dataset.r)));
 
   // ---------- Zeiger-Ereignisse verteilen ----------
-  const aufKnopf = e => e.target.closest?.('.ed-add, .ed-ctx, .ed-zoom');
+  const aufKnopf = e => e.target.closest?.('.ed-add, .ed-ctx, .ed-zoom, .ed-blaettern');
   const onDown = e => {
     if (aufKnopf(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
