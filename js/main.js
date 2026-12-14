@@ -4,8 +4,9 @@ import * as ui from './ui.js';
 import { exportiere, lies, stelleWiederHer } from './backup.js';
 import { importiere, importiereAusOneDrive, ordnungWiederherstellen, zaehleDoppelte, doppelteZusammenfuehren, einsortierbar, todoEinsortieren } from './import.js';
 import { VORLAGEN } from './vorlagen.js';
-import { notizAlsPdf } from './pdfexport.js';
-import { makeThumb } from './vorschau.js';
+import { pdfAusSeiten } from './pdfexport.js';
+import { makeThumb, seitenCanvas } from './vorschau.js';
+import { oeffneAufmass, neuesAufmass, seiten as aufmassSeiten } from './aufmass.js';
 import * as sync from './sync.js';
 import { ziehenEinrichten } from './ziehen.js';
 import { openEditor } from './editor.js';
@@ -448,9 +449,45 @@ async function zeichneEinstellungen() {
     + (est ? `<br>Belegt: ${mb(est.usage || 0)}${est.quota ? ' von ca. ' + mb(est.quota) : ''}` : '');
 }
 
+// Ordnerpfad als Text ("Auftrag › BV Hochfelde")
+const ortVon = n => store.path(n.folderId).map(f => f.name).join(' › ');
+
+// Vorschaubild einer Notiz (Aufmaß: erste PDF-Seite, sonst erste Seite)
+async function vorschauFuer(n) {
+  if (n.art === 'aufmass') {
+    const [c] = await aufmassSeiten(n.title, ortVon(n), n.aufmass || neuesAufmass(), { breite: 420, nurErste: true });
+    return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+  }
+  const [p] = await store.loadPages(n);
+  return makeThumb(p);
+}
+// Seiten einer Notiz für das PDF
+async function pdfQuellen(n) {
+  if (n.art === 'aufmass') return (await aufmassSeiten(n.title, ortVon(n), n.aufmass || neuesAufmass())).map(c => () => c);
+  return (await store.loadPages(n)).map(p => () => seitenCanvas(p, 1654));
+}
+
+async function oeffneAufmassNotiz(n) {
+  const id = n.id;
+  document.body.classList.add('schreiben');
+  offeneNotiz = id;
+  main.innerHTML = '';
+  editor = oeffneAufmass(main, {
+    note: n, ort: ortVon(n),
+    ordnerName: store.folder(n.folderId)?.name || 'Zurück',
+    onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
+    onTitle: t => store.updateNote(id, { title: t }),
+    onChange: async a => { if (!store.note(id)) return; await store.updateNote(id, { aufmass: a }); vorschauNeu(id); },
+    onExport: () => alsPdf(id),
+    onDelete: () => loescheOffeneNotiz(id),
+  });
+}
+const vorschauNeu = (() => { const uhren = new Map(); return id => { clearTimeout(uhren.get(id)); uhren.set(id, setTimeout(async () => { const n = store.note(id); if (n) await store.saveThumb(id, await vorschauFuer(n)).catch(() => {}); }, 1500)); }; })();
+
 async function oeffneNotiz(id) {
   const n = store.note(id);
   if (!n) return geh('#/ordner/' + store.todoId(), true);
+  if (n.art === 'aufmass') return oeffneAufmassNotiz(n);
   const pages = await store.loadPages(n);
   if (route().art !== 'notiz' || route().wert !== id) return; // inzwischen weg-navigiert
   document.body.classList.add('schreiben');
@@ -504,7 +541,7 @@ async function erzeugeFehlende() {
     while (vorschauWarteschlange.length) {
       const id = vorschauWarteschlange.shift(), n = store.note(id);
       if (!n || n.thumbAt) continue;
-      try { const [p] = await store.loadPages(n); await store.saveThumb(id, await makeThumb(p)); } catch { store.state.notes.set(id, { ...store.note(id), thumbAt: -1 }); continue; }
+      try { await store.saveThumb(id, await vorschauFuer(n)); } catch { store.state.notes.set(id, { ...store.note(id), thumbAt: -1 }); continue; }
       const img = main.querySelector(`img[data-thumb="${id}"]`);
       if (img) await ladeVorschauen(img);
     }
@@ -673,7 +710,7 @@ async function alsPdf(id) {
   if (!n) return;
   const f = ui.fortschritt('PDF wird erstellt');
   let datei;
-  try { datei = await notizAlsPdf(n.title, await store.loadPages(n), (t, x) => f.setze(t, x)); }
+  try { datei = await pdfAusSeiten(n.title, await pdfQuellen(n), (t, x) => f.setze(t, x)); }
   catch (err) { f.zu(); return ui.meldung('PDF-Export fehlgeschlagen: ' + (err.message || err)); }
   f.zu();
   await gibDatei(datei, `PDF „${n.title}“ ist fertig`);
@@ -691,8 +728,8 @@ async function ordnerAlsPdf(id) {
   let datei;
   try {
     const pages = [];
-    for (const n of notizen) pages.push(...await store.loadPages(n));
-    datei = await notizAlsPdf(f.name, pages, (t, x) => fo.setze(t, x));
+    for (const n of notizen) pages.push(...await pdfQuellen(n));
+    datei = await pdfAusSeiten(f.name, pages, (t, x) => fo.setze(t, x));
   } catch (err) { fo.zu(); return ui.meldung('PDF-Export fehlgeschlagen: ' + (err.message || err)); }
   fo.zu();
   await gibDatei(datei, `PDF „${f.name}“ (${notizen.length} Notiz${notizen.length === 1 ? '' : 'en'}) ist fertig`);
@@ -726,7 +763,7 @@ async function ordnerAnTeams(id) {
     for (let i = 0; i < liste.length; i++) {
       const { n, teile } = liste[i];
       fo.setze(`PDF ${i + 1} von ${liste.length}`, i / liste.length, teile.slice(1).join(' › '));
-      const datei = await notizAlsPdf(n.title, await store.loadPages(n));
+      const datei = await pdfAusSeiten(n.title, await pdfQuellen(n));
       await sync.versandDatei(teile, datei);
     }
     fo.setze('Link wird erstellt', 1);
@@ -804,6 +841,7 @@ function zielOrdner() {
 
 async function neuMenue(knopf) {
   const k = await ui.menue(knopf, [
+    { k: 'aufmass', t: 'Aufmaß Fliesen' }, '-',
     ...Object.entries(PAPIERE).map(([p, t]) => ({ k: 'notiz:' + p, t: `Neue Notiz · ${t}` })),
     ...Object.entries(VORLAGEN).map(([v, d]) => ({ k: 'vorlage:' + v, t: `Vorlage · ${d.name}` })),
     '-', { k: 'pdf', t: 'PDF oder Foto importieren …' },
@@ -812,6 +850,11 @@ async function neuMenue(knopf) {
   if (!k) return;
   if (k === 'pdf') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf,image/*', d => uebernehme(d, ziel, true)); }
   if (k === 'ordner') return neuerOrdner(route().art === 'ordner' ? aktuellerOrdner : null);
+  if (k === 'aufmass') {
+    const n = await store.createNote(zielOrdner(), 'blanko');
+    await store.updateNote(n.id, { title: 'Aufmaß Fliesen ' + datum(Date.now()), art: 'aufmass', aufmass: neuesAufmass() });
+    return geh('#/notiz/' + n.id);
+  }
   if (k.startsWith('vorlage:')) {
     const v = VORLAGEN[k.split(':')[1]];
     const n = await store.createNote(zielOrdner(), v.paper);
@@ -950,7 +993,7 @@ function render() {
       for (const id of ids) {
         const n = store.note(id);
         if (!n) continue;
-        try { const [p] = await store.loadPages(n); await store.saveThumb(id, await makeThumb(p)); } catch { /* Vorschau später */ }
+        try { await store.saveThumb(id, await vorschauFuer(n)); } catch { /* Vorschau später */ }
       }
       if (sync.status.eingangNeu) { hinweis(`${sync.status.eingangNeu} Datei${sync.status.eingangNeu === 1 ? '' : 'en'} aus dem OneDrive-Eingang übernommen`); sync.status.eingangNeu = 0; }
       const { art } = route();

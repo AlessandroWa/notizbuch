@@ -23,6 +23,15 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 - Gelöscht wird auf anderen Geräten nur, wenn in der App gelöscht wurde; fehlt eine Datei in OneDrive, wird sie neu hochgeladen.
 - Statuszeile unten in der Seitenleiste, Einstellungen › OneDrive-Abgleich.
 
+### Aufmaß Fliesen (seit 0.8.0)
+Neu › „Aufmaß Fliesen“: Formular statt leerem Blatt (`js/aufmass.js`, Daten in `note.aufmass`, Abgleich wie jede Notiz).
+Räume (umbenennen, duplizieren, sortieren) als „Bad“ oder „Einfacher Raum“. Je Position beliebig viele Zeilen, Eingabe wie
+auf Papier (`(1,45+3,23+1,45)x1,20`, Abzug `-0,80x2,05 Tür`), jede Zeile wird gerechnet (auf 2 Stellen gerundet).
+Wandzeilen markierbar: Dusche/Wanne (zählt zur Abdichtung), Ablage (Fläche bleibt in der Wand, längstes Maß zusätzlich als
+lfm Ablage). Voranstrich = Wand + Boden, Abdichtung = Dusche + Wanne + Boden, beides von Hand überschreibbar. Sockel auch
+im Bad. Zähler für Dichtecken, Manschetten, Bohrlöcher (psch), Feld „Sonstiges“. Zusammenfassung je Raum und gesamt,
+„Text kopieren“ für die Rechnung, PDF mit Rechenwegen und WALZ-Logo. Auf iPad/Handy eigene Zahlentastatur.
+
 ### Ordner an Teams senden (seit 0.7.9)
 Ordner-Kachel (Maus drüber, Papierflieger) oder Ordner-Aktionen › „An Teams senden …“: jede Notiz wird als eigenes PDF
 nach OneDrive `Notizbuch-Versand/<Ordner Datum Uhrzeit>/…` gelegt (Unterordner bleiben). Dann erzeugt die App einen Link,

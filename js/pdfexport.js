@@ -4,7 +4,11 @@ import { seitenCanvas } from './vorschau.js';
 const A4_BREITE_PT = 595.28;
 const enc = new TextEncoder();
 
-export async function notizAlsPdf(titel, pages, melde = () => {}) {
+export const notizAlsPdf = (titel, pages, melde) => pdfAusSeiten(titel, pages.map(p => () => seitenCanvas(p, 1654)), melde);
+
+// Allgemein: jede Quelle liefert ein Canvas (A4-Breite); Seitenhöhe ergibt sich aus dem Seitenverhältnis.
+export async function pdfAusSeiten(titel, quellen, melde = () => {}) {
+  const pages = quellen;
   const teile = [], offsets = [];
   let laenge = 0;
   const schreib = t => { const b = typeof t === 'string' ? enc.encode(t) : t; teile.push(b); laenge += b.length; };
@@ -22,12 +26,11 @@ export async function notizAlsPdf(titel, pages, melde = () => {}) {
   objekt(2, `<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${seitenNr(i)} 0 R`).join(' ')}] >>`);
   for (let i = 0; i < n; i++) {
     melde(`Seite ${i + 1} von ${n}`, i / n);
-    const p = pages[i];
-    const c = await seitenCanvas(p, 1654); // A4 bei 200 dpi
+    const c = await pages[i](); // A4 bei 200 dpi
     const jpg = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85))).arrayBuffer());
     const bw = c.width, bh = c.height;
     c.width = c.height = 0;
-    const w = A4_BREITE_PT, h = +(A4_BREITE_PT * p.h / p.w).toFixed(2);
+    const w = A4_BREITE_PT, h = +(A4_BREITE_PT * bh / bw).toFixed(2);
     const inhalt = enc.encode(`q ${w} 0 0 ${h} 0 0 cm /Bild Do Q`);
     const nr = seitenNr(i);
     objekt(nr, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Bild ${nr + 2} 0 R >> >> /Contents ${nr + 1} 0 R >>`);
