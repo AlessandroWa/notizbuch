@@ -12,12 +12,20 @@ export const POS = {
   dichtband: { name: 'Dichtband', kurz: 'Dichtband', einheit: 'lfm' },
   gehrung: { name: 'Gehrungskanten', kurz: 'Gehrungskanten', einheit: 'lfm' },
   schiene: { name: 'Edelstahlschienen', kurz: 'Edelstahlschienen', einheit: 'lfm' },
+  // Treppenhaus
+  podest: { name: 'Podeste', kurz: 'Podeste', einheit: 'm²', tipp: 'z. B. 2,40x1,30' },
+  flur: { name: 'Flure', kurz: 'Flure', einheit: 'm²', tipp: 'z. B. (4,10x1,20)' },
+  tritt: { name: 'Trittstufen', kurz: 'Trittstufen', einheit: 'lfm', tipp: 'Anzahl x Breite, z. B. 14x1,20' },
+  setz: { name: 'Setzstufen', kurz: 'Setzstufen', einheit: 'lfm', tipp: 'Anzahl x Breite, z. B. 15x1,20' },
+  treppensockel: { name: 'Treppensockel (gestuft)', kurz: 'Treppensockel', einheit: 'lfm', tipp: 'z. B. 2x4,30' },
+  profil: { name: 'Stufen- / Kantenprofile', kurz: 'Profile', einheit: 'lfm', tipp: 'z. B. 14x1,20' },
 };
-const STK = { dichtecken: 'Dichtecken', manschetten: 'Dichtmanschetten', bohrloecher: 'Bohrlöcher' };
+const STK = { dichtecken: 'Dichtecken', manschetten: 'Dichtmanschetten', bohrloecher: 'Bohrlöcher', stufen: 'Stufen' };
 // Raumarten: Raum (Boden + Sockel), Gäste-WC (wie Bad, aber ohne Abdichtung), Bad (alles)
 const TYPEN = {
   raum: { name: 'Raum', pos: ['boden', 'sockel'], stk: [] },
   wc: { name: 'Gäste-WC', pos: ['wand', 'boden', 'sockel', 'gehrung', 'schiene'], stk: ['bohrloecher'], voranstrich: true },
+  treppe: { name: 'Treppenhaus', pos: ['podest', 'flur', 'tritt', 'setz', 'treppensockel', 'sockel', 'profil'], stk: ['stufen'] },
   bad: { name: 'Bad', pos: ['wand', 'boden', 'sockel', 'dichtband', 'gehrung', 'schiene'], stk: ['dichtecken', 'manschetten', 'bohrloecher'], voranstrich: true, abdichtung: true },
 };
 const MARKEN = { dusche: 'Dusche · Abdichtung', wanne: 'Wanne · Abdichtung', ablage: 'Ablage' };
@@ -119,12 +127,19 @@ export function zusammenfassung(r) {
     ['dichtband', 'Dichtband', w.dichtband, 'lfm'],
     ['dichtecken', 'Dichtecken', w.dichtecken, 'Stk'],
     ['manschetten', 'Dichtmanschetten', w.manschetten, 'Stk'],
+    ['podest', 'Podeste', w.podest, 'm²'],
+    ['flur', 'Flure', w.flur, 'm²'],
+    ['tritt', 'Trittstufen', w.tritt, 'lfm'],
+    ['setz', 'Setzstufen', w.setz, 'lfm'],
+    ['stufen', 'Stufen', w.stufen, 'Stk'],
+    ['treppensockel', 'Treppensockel (gestuft)', w.treppensockel, 'lfm'],
     ['wand', 'Wandfliesen', w.wand, 'm²'],
     ['boden', 'Bodenfliesen', w.boden, 'm²'],
     ['sockel', 'Sockelleisten', w.sockel, 'lfm'],
     ['ablage', 'Ablagen', w.ablage, 'lfm'],
     ['gehrung', 'Gehrungskanten', w.gehrung, 'lfm'],
     ['schiene', 'Edelstahlschienen', w.schiene, 'lfm'],
+    ['profil', 'Stufen- / Kantenprofile', w.profil, 'lfm'],
     ['bohrloecher', r.psch ? 'Bohrlöcher (psch)' : 'Bohrlöcher', w.bohrloecher, 'Stk'],
   ].filter(([k]) => da(k) && (k !== 'voranstrich' || typ.voranstrich) && (k !== 'abdichtung' || typ.abdichtung));
 }
@@ -323,7 +338,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   function zeichneRaeume() {
     const raumHtml = r => {
       const w = raumWerte(r);
-      const info = 'wand' in w ? `${TYPEN[r.typ].name} · ${zahl(w.wand)} m² Wand` : `Raum · ${zahl(w.boden)} m²`;
+      const info = 'wand' in w ? `${TYPEN[r.typ].name} · ${zahl(w.wand)} m² Wand` : r.typ === 'treppe' ? `Treppenhaus · ${zahl(rund(w.podest + w.flur))} m²` : `Raum · ${zahl(w.boden)} m²`;
       return `<div class="am-r${r.id === aktiv ? ' aktiv' : ''}" data-raum="${r.id}"><button class="am-r-name" data-a="raum">${esc(r.name)}<small>${info}</small></button><button class="am-r-mehr" data-a="raum-menue" aria-label="Aktionen für ${esc(r.name)}">${ICON.mehr}</button></div>`;
     };
     raeumeEl.innerHTML = '<h4>RÄUME</h4>' + (mitWohnungen(a)
@@ -333,7 +348,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   const zeileHtml = (k, z) => {
     const e = rechne(z.t);
     const marke = POS[k].marken ? `<button class="am-marke${z.m ? ' an ' + z.m : ''}" data-a="marke" title="Markieren: Dusche, Wanne oder Ablage">${z.m ? esc(MARKEN[z.m]) + (z.m === 'ablage' ? ` <b>${zahl(e.lfm)} lfm</b>` : '') : 'markieren'}</button>` : '';
-    return `<div class="am-z" data-z="${z.id}"><input class="am-f" value="${esc(z.t)}" ${touch ? 'inputmode="none"' : 'inputmode="decimal"'} autocomplete="off" spellcheck="false" placeholder="z. B. (1,45+3,23)x1,20" aria-label="${POS[k].name}">${marke}<span class="am-erg${e.fehler ? ' fehler' : ''}">${e.leer ? '' : e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit)}</span><button class="am-weg" data-a="zeile-weg" aria-label="Zeile entfernen">×</button></div>`;
+    return `<div class="am-z" data-z="${z.id}"><input class="am-f" value="${esc(z.t)}" ${touch ? 'inputmode="none"' : 'inputmode="decimal"'} autocomplete="off" spellcheck="false" placeholder="${POS[k].tipp || 'z. B. (1,45+3,23)x1,20'}" aria-label="${POS[k].name}">${marke}<span class="am-erg${e.fehler ? ' fehler' : ''}">${e.leer ? '' : e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit)}</span><button class="am-weg" data-a="zeile-weg" aria-label="Zeile entfernen">×</button></div>`;
   };
   function zeichneMain() {
     const r = raum();
@@ -418,7 +433,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     if (a2 === 'raum') { aktiv = b.closest('[data-raum]').dataset.raum; return alles(); }
     if (a2 === 'raum-neu') {
       const n = await ui.frage('Neuer Raum', `Raum ${a.raeume.length + 1}`, 'Anlegen'); if (!n) return;
-      const t = await ui.menue(b, [{ k: 'raum', t: 'Raum (Boden + Sockel)' }, { k: 'wc', t: 'Gäste-WC (wie Bad, ohne Abdichtung)' }, { k: 'bad', t: 'Bad (alle Positionen)' }]);
+      const t = await ui.menue(b, [{ k: 'raum', t: 'Raum (Boden + Sockel)' }, { k: 'wc', t: 'Gäste-WC (wie Bad, ohne Abdichtung)' }, { k: 'treppe', t: 'Treppenhaus (Podeste, Flure, Stufen)' }, { k: 'bad', t: 'Bad (alle Positionen)' }]);
       const nr = neuerRaum(n, t || 'raum'), jetzt = raum();
       if (jetzt) { nr.whg = jetzt.whg || ''; nr.geschoss = jetzt.geschoss || ''; }
       const letzter = jetzt ? a.raeume.map(x => whgKey(x)).lastIndexOf(whgKey(jetzt)) : -1;

@@ -93,8 +93,19 @@ await page.click('.menue [data-k=ablage]');
 pruefe(!wcMenue.some(t => t.startsWith('Dusche')) && wcMenue.some(t => t.startsWith('Ablage')), 'Gäste-WC: nur Ablage markierbar, keine Dusche/Wanne');
 const wcSum = await page.evaluate(() => { const o = []; for (const e of document.querySelector('.am-sum').children) { if (e.classList.contains('am-ges')) break; if (e.classList.contains('am-s')) o.push(e.innerText); } return o; });
 pruefe(wcSum.some(t => t.startsWith('Voranstrich')) && !wcSum.some(t => t.startsWith('Abdichtung')), 'Gäste-WC: Voranstrich ja, Abdichtung nein');
-pruefe(await page.locator('.am-typ button').allInnerTexts().then(t => t.join('|') === 'Raum|Gäste-WC|Bad'), 'Raumarten heißen Raum, Gäste-WC, Bad');
+pruefe(await page.locator('.am-typ button').allInnerTexts().then(t => t.join('|') === 'Raum|Gäste-WC|Treppenhaus|Bad'), 'Raumarten: Raum, Gäste-WC, Treppenhaus, Bad');
 await page.click('.am-r:has-text("Gäste-WC") [data-a=raum-menue]'); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150);
+
+// Treppenhaus
+await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Treppenhaus EG–1. OG'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
+await page.click('.menue [data-k=treppe]');
+pruefe((await page.locator('.am-pos-kopf b').allInnerTexts()).slice(0, 7).join('|') === 'Podeste|Flure|Trittstufen|Setzstufen|Treppensockel (gestuft)|Sockelleisten|Stufen- / Kantenprofile', 'Treppenhaus: Podeste, Flure, Tritt-/Setzstufen, Treppensockel, Sockel, Profile');
+await tippe('podest', 0, '2,40x1,30'); await tippe('tritt', 0, '14x1,20'); await tippe('setz', 0, '15x1,20');
+for (let i = 0; i < 14; i++) await page.click('[data-stk=stufen] [data-a=plus]');
+const tSum = await page.locator('.am-sum').innerText();
+pruefe(/Podeste\s*3,12 m²/.test(tSum) && /Trittstufen\s*16,80 lfm/.test(tSum) && /Setzstufen\s*18,00 lfm/.test(tSum) && /Stufen\s*14 Stk/.test(tSum), 'Treppenhaus rechnet: Podest 3,12 m², Tritt 16,80 lfm, Setz 18,00 lfm, 14 Stufen');
+pruefe((await page.locator('.am-r:has-text("Treppenhaus") small').innerText()).includes('3,12 m²'), 'Raumliste zeigt Treppenhaus-Fläche');
+await page.click('.am-r:has-text("Treppenhaus") [data-a=raum-menue]'); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150);
 
 // 4. Text kopieren
 await page.click('[data-a=kopieren]');
