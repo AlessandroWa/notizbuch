@@ -82,6 +82,20 @@ pruefe(await page.locator('.am-r:has-text("Flur EG")').count() === 1, 'Raum übe
 const ges = await page.locator('.am-ges ~ .am-s').allInnerTexts();
 pruefe(ges.some(t => t.includes('Bodenfliesen') && t.includes('11,22 m²')) && ges.some(t => t.includes('Sockel') && t.includes('14,60 lfm')), 'Gesamt: Boden 6,30 + 4,92 = 11,22 m², Sockel 4,90 + 9,70 = 14,60 lfm');
 
+// Gäste-WC: wie Bad, aber ohne Abdichtung
+await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Gäste-WC'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
+await page.click('.menue [data-k=wc]');
+pruefe(await page.locator('.am-typ .an').innerText() === 'Gäste-WC' && await page.locator('[data-pos=wand]').count() === 1 && !(await page.locator('[data-pos=dichtband]').count()) && !(await page.locator('[data-stk=dichtecken]').count()), 'Gäste-WC: Wand, Boden, Sockel – ohne Dichtband/Dichtecken');
+await tippe('wand', 0, '(1,0+1,2)x1,20');
+await page.click('[data-pos=wand] .am-marke');
+const wcMenue = await page.locator('.menue button').allInnerTexts();
+await page.click('.menue [data-k=ablage]');
+pruefe(!wcMenue.some(t => t.startsWith('Dusche')) && wcMenue.some(t => t.startsWith('Ablage')), 'Gäste-WC: nur Ablage markierbar, keine Dusche/Wanne');
+const wcSum = await page.evaluate(() => { const o = []; for (const e of document.querySelector('.am-sum').children) { if (e.classList.contains('am-ges')) break; if (e.classList.contains('am-s')) o.push(e.innerText); } return o; });
+pruefe(wcSum.some(t => t.startsWith('Voranstrich')) && !wcSum.some(t => t.startsWith('Abdichtung')), 'Gäste-WC: Voranstrich ja, Abdichtung nein');
+pruefe(await page.locator('.am-typ button').allInnerTexts().then(t => t.join('|') === 'Raum|Gäste-WC|Bad'), 'Raumarten heißen Raum, Gäste-WC, Bad');
+await page.click('.am-r:has-text("Gäste-WC") [data-a=raum-menue]'); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150);
+
 // 4. Text kopieren
 await page.click('[data-a=kopieren]');
 const text = await page.evaluate(() => navigator.clipboard.readText());

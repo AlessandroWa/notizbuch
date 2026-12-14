@@ -14,8 +14,12 @@ export const POS = {
   schiene: { name: 'Edelstahlschienen', kurz: 'Edelstahlschienen', einheit: 'lfm' },
 };
 const STK = { dichtecken: 'Dichtecken', manschetten: 'Dichtmanschetten', bohrloecher: 'Bohrlöcher' };
-const TYPEN = { raum: { name: 'Einfacher Raum', pos: ['boden', 'sockel'], stk: [] },
-  bad: { name: 'Bad', pos: ['wand', 'boden', 'sockel', 'dichtband', 'gehrung', 'schiene'], stk: ['dichtecken', 'manschetten', 'bohrloecher'] } };
+// Raumarten: Raum (Boden + Sockel), Gäste-WC (wie Bad, aber ohne Abdichtung), Bad (alles)
+const TYPEN = {
+  raum: { name: 'Raum', pos: ['boden', 'sockel'], stk: [] },
+  wc: { name: 'Gäste-WC', pos: ['wand', 'boden', 'sockel', 'gehrung', 'schiene'], stk: ['bohrloecher'], voranstrich: true },
+  bad: { name: 'Bad', pos: ['wand', 'boden', 'sockel', 'dichtband', 'gehrung', 'schiene'], stk: ['dichtecken', 'manschetten', 'bohrloecher'], voranstrich: true, abdichtung: true },
+};
 const MARKEN = { dusche: 'Dusche · Abdichtung', wanne: 'Wanne · Abdichtung', ablage: 'Ablage' };
 
 const leereZeile = () => ({ id: uid(), t: '' });
@@ -90,23 +94,25 @@ export function raumWerte(r) {
   const summe = k => rund((r.zeilen[k] || []).reduce((a, z) => a + rechne(z.t).wert, 0));
   const w = {};
   for (const k of typ.pos) w[k] = summe(k);
-  if (r.typ === 'bad') {
-    const wand = r.zeilen.wand || [];
-    const nass = rund(wand.filter(z => z.m === 'dusche' || z.m === 'wanne').reduce((a, z) => a + rechne(z.t).wert, 0));
-    w.ablage = rund(wand.filter(z => z.m === 'ablage').reduce((a, z) => a + rechne(z.t).lfm, 0));
+  const wand = r.zeilen.wand || [];
+  if (typ.pos.includes('wand')) w.ablage = rund(wand.filter(z => z.m === 'ablage').reduce((a, z) => a + rechne(z.t).lfm, 0));
+  if (typ.voranstrich) {
     w.voranstrichAuto = rund(w.wand + w.boden);
-    w.abdichtungAuto = rund(nass + w.boden);
     w.voranstrich = r.fest?.voranstrich ?? w.voranstrichAuto;
-    w.abdichtung = r.fest?.abdichtung ?? w.abdichtungAuto;
-    for (const k of typ.stk) w[k] = r.stk?.[k] || 0;
   }
+  if (typ.abdichtung) {
+    const nass = rund(wand.filter(z => z.m === 'dusche' || z.m === 'wanne').reduce((a, z) => a + rechne(z.t).wert, 0));
+    w.abdichtungAuto = rund(nass + w.boden);
+    w.abdichtung = r.fest?.abdichtung ?? w.abdichtungAuto;
+  }
+  for (const k of typ.stk) w[k] = r.stk?.[k] || 0;
   return w;
 }
 
 // Zusammenfassung in Rechnungs-Reihenfolge: [schluessel, name, wert, einheit, auto?]
 export function zusammenfassung(r) {
-  const w = raumWerte(r);
-  if (r.typ !== 'bad') return [['boden', 'Bodenfliesen', w.boden, 'm²'], ['sockel', 'Sockelleisten', w.sockel, 'lfm']];
+  const w = raumWerte(r), typ = TYPEN[r.typ] || TYPEN.bad;
+  const da = k => k in w;
   return [
     ['voranstrich', 'Voranstrich Haftgrund', w.voranstrich, 'm²', r.fest?.voranstrich == null ? 'automatisch = Wand + Boden' : 'von Hand festgelegt'],
     ['abdichtung', 'Abdichtung Nassbereich', w.abdichtung, 'm²', r.fest?.abdichtung == null ? 'automatisch = Dusche + Wanne + Boden' : 'von Hand festgelegt'],
@@ -120,7 +126,7 @@ export function zusammenfassung(r) {
     ['gehrung', 'Gehrungskanten', w.gehrung, 'lfm'],
     ['schiene', 'Edelstahlschienen', w.schiene, 'lfm'],
     ['bohrloecher', r.psch ? 'Bohrlöcher (psch)' : 'Bohrlöcher', w.bohrloecher, 'Stk'],
-  ];
+  ].filter(([k]) => da(k) && (k !== 'voranstrich' || typ.voranstrich) && (k !== 'abdichtung' || typ.abdichtung));
 }
 export function gesamt(a) {
   const m = new Map();
@@ -283,7 +289,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   function zeichneRaeume() {
     raeumeEl.innerHTML = '<h4>RÄUME</h4>' + a.raeume.map(r => {
       const w = raumWerte(r);
-      const info = r.typ === 'bad' ? `Bad · ${zahl(w.wand)} m² Wand` : `Raum · ${zahl(w.boden)} m²`;
+      const info = 'wand' in w ? `${TYPEN[r.typ].name} · ${zahl(w.wand)} m² Wand` : `Raum · ${zahl(w.boden)} m²`;
       return `<div class="am-r${r.id === aktiv ? ' aktiv' : ''}" data-raum="${r.id}"><button class="am-r-name" data-a="raum">${esc(r.name)}<small>${info}</small></button><button class="am-r-mehr" data-a="raum-menue" aria-label="Aktionen für ${esc(r.name)}">${ICON.mehr}</button></div>`;
     }).join('') + '<button class="am-neu" data-a="raum-neu">+ Raum</button>';
   }
@@ -368,7 +374,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     if (a2 === 'raum') { aktiv = b.closest('[data-raum]').dataset.raum; return alles(); }
     if (a2 === 'raum-neu') {
       const n = await ui.frage('Neuer Raum', `Raum ${a.raeume.length + 1}`, 'Anlegen'); if (!n) return;
-      const t = await ui.menue(b, [{ k: 'bad', t: 'Bad (alle Positionen)' }, { k: 'raum', t: 'Einfacher Raum (Boden + Sockel)' }]);
+      const t = await ui.menue(b, [{ k: 'raum', t: 'Raum (Boden + Sockel)' }, { k: 'wc', t: 'Gäste-WC (wie Bad, ohne Abdichtung)' }, { k: 'bad', t: 'Bad (alle Positionen)' }]);
       const nr = neuerRaum(n, t || 'raum'); a.raeume.push(nr); aktiv = nr.id; alles(); speichern(); return;
     }
     if (a2 === 'raum-menue') {
@@ -399,7 +405,9 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     }
     if (a2 === 'marke') {
       const x = zeileVon(b); if (!x) return;
-      const k = await ui.menue(b, [{ k: 'dusche', t: 'Dusche (zählt zur Abdichtung)' }, { k: 'wanne', t: 'Wanne (zählt zur Abdichtung)' }, { k: 'ablage', t: 'Ablage (längstes Maß als lfm Ablage)' }, '-', { k: 'keine', t: 'Keine Markierung' }]);
+      const k = await ui.menue(b, [
+        ...(TYPEN[r.typ]?.abdichtung ? [{ k: 'dusche', t: 'Dusche (zählt zur Abdichtung)' }, { k: 'wanne', t: 'Wanne (zählt zur Abdichtung)' }] : []),
+        { k: 'ablage', t: 'Ablage (längstes Maß als lfm Ablage)' }, '-', { k: 'keine', t: 'Keine Markierung' }]);
       if (!k) return;
       if (k === 'keine') delete x.z.m; else x.z.m = k;
       zeichneMain(); zeichneSumme(); zeichneRaeume(); speichern(); return;

@@ -5,7 +5,7 @@
   --bg: #2e2c2d; --side: var(--logo); --karte: #383637; --rand: #565354; --rand2: #6b6869;
   --text: #f3f2f2; --mute: #b5b2b3; --akz: #f3f2f2; --akz-text: var(--logo); --akz-hell: #ffffff; --gefahr: #e0675d;
   --aktiv: #5a5758; --gedrueckt: #5e5b5c; --menue: #4b494a; --flaeche: #353334; --sw: 300px;
-  --st: max(env(safe-area-inset-top), 0px); --st2: calc(env(safe-area-inset-top) * 1.4); --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right);
+  --st: max(env(safe-area-inset-top), 0px); --st2: calc(env(safe-area-inset-top) * 1.4 + min(env(safe-area-inset-top), 16px)); /* iPadOS legt oben eine Unschärfe über den Inhalt: Abstand dazu */ --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right);
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }

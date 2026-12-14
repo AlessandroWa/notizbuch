@@ -25,7 +25,7 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ### Aufmaß Fliesen (seit 0.8.0)
 Neu › „Aufmaß Fliesen“: Formular statt leerem Blatt (`js/aufmass.js`, Daten in `note.aufmass`, Abgleich wie jede Notiz).
-Räume (umbenennen, duplizieren, sortieren) als „Bad“ oder „Einfacher Raum“. Je Position beliebig viele Zeilen, Eingabe wie
+Räume (umbenennen, duplizieren, sortieren) als „Raum“ (Boden + Sockel), „Gäste-WC“ (wie Bad, ohne Abdichtung) oder „Bad“. Je Position beliebig viele Zeilen, Eingabe wie
 auf Papier (`(1,45+3,23+1,45)x1,20`, Abzug `-0,80x2,05 Tür`), jede Zeile wird gerechnet (auf 2 Stellen gerundet).
 Wandzeilen markierbar: Dusche/Wanne (zählt zur Abdichtung), Ablage (Fläche bleibt in der Wand, längstes Maß zusätzlich als
 lfm Ablage). Voranstrich = Wand + Boden, Abdichtung = Dusche + Wanne + Boden, beides von Hand überschreibbar. Sockel auch
