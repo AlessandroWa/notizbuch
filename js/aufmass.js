@@ -423,25 +423,40 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   sumEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-fest]')) { e.preventDefault(); e.target.click(); } });
 
   // ---------- Zahlentastatur (Tablet/Handy) ----------
-  mainEl.addEventListener('focusin', e => {
-    if (!e.target.classList.contains('am-f')) return;
-    offenesFeld = e.target;
+  // Die Tastatur bleibt offen, bis "Fertig" oder außerhalb (nicht in ein Maßfeld) getippt wird.
+  // Sie hängt nicht am Fokus: Safari auf dem iPad nimmt dem Feld beim Tippen auf eine Taste den Fokus.
+  const padZu = () => { pad.hidden = true; root.querySelector('.am').classList.remove('mit-pad'); offenesFeld?.classList.remove('am-aktiv'); offenesFeld = null; };
+  const padAuf = i => {
+    offenesFeld?.classList.remove('am-aktiv');
+    offenesFeld = i; i.classList.add('am-aktiv');
     if (touch) { pad.hidden = false; root.querySelector('.am').classList.add('mit-pad'); }
-  });
-  mainEl.addEventListener('focusout', () => setTimeout(() => {
-    if (!mainEl.contains(document.activeElement) || !document.activeElement.classList.contains('am-f')) { pad.hidden = true; root.querySelector('.am').classList.remove('mit-pad'); }
-  }, 0));
-  pad.addEventListener('pointerdown', e => e.preventDefault()); // Fokus im Feld lassen
-  pad.addEventListener('click', e => {
-    const t = e.target.closest('[data-t]')?.dataset.t, i = offenesFeld;
-    if (!t || !i) return;
-    if (t === 'fertig') { i.blur(); pad.hidden = true; root.querySelector('.am').classList.remove('mit-pad'); return; }
+  };
+  mainEl.addEventListener('focusin', e => { if (e.target.classList.contains('am-f')) padAuf(e.target); });
+  const ausserhalb = e => {
+    if (pad.hidden || pad.contains(e.target) || e.target.closest?.('.am-f, .dlg, .menue-hg')) return;
+    padZu();
+  };
+  document.addEventListener('pointerdown', ausserhalb, true);
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart']) pad.addEventListener(ev, e => e.preventDefault(), { passive: false }); // Fokus im Feld lassen
+  let letzterDruck = 0;
+  const taste = e => {
+    const t = e.target.closest('[data-t]')?.dataset.t;
+    if (!t) return;
+    e.preventDefault();
+    if (e.type === 'click' && Date.now() - letzterDruck < 600) return; // schon über touchend verarbeitet
+    if (e.type === 'touchend') letzterDruck = Date.now();
+    let i = offenesFeld;
+    if (i && !i.isConnected) i = offenesFeld = mainEl.querySelector(`[data-z="${i.closest?.('[data-z]')?.dataset.z}"] .am-f`) || null;
+    if (t === 'fertig' || !i) { i?.blur(); return padZu(); }
     if (t === 'Zeile +') return neueZeileNach(i);
     const s = i.selectionStart ?? i.value.length, en = i.selectionEnd ?? s;
     if (t === '⌫') { if (s === en && s > 0) i.setRangeText('', s - 1, s, 'end'); else i.setRangeText('', s, en, 'end'); }
     else i.setRangeText(t === '−' ? '-' : t, s, en, 'end');
     i.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+    if (document.activeElement !== i) i.focus({ preventScroll: true });
+  };
+  pad.addEventListener('touchend', taste, { passive: false });
+  pad.addEventListener('click', taste);
 
   // ---------- Titel ----------
   let titelStand = note.title;
@@ -453,6 +468,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   return {
     async close() {
       document.removeEventListener('visibilitychange', beiVerstecken);
+      document.removeEventListener('pointerdown', ausserhalb, true);
       const t = titel.value.trim();
       if (t && t !== titelStand) { titelStand = t; await onTitle(t); }
       await jetztSpeichern();
