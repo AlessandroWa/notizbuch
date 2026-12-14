@@ -411,3 +411,13 @@ body.schreiben #anmelde-banner { display: none; }
   .am-pad [data-t="Zeile +"] { font-size: 15px; }
   .am-zaehler span { min-width: 120px; }
 }
+/* Aufmaß: Wohnungen */
+.am-we { display: flex; align-items: center; justify-content: space-between; margin: 14px 4px 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: #e09f3e; text-transform: uppercase; }
+.am-we:first-of-type { margin-top: 4px; }
+.am-we .am-r-mehr { width: 30px; height: 26px; color: var(--mute); }
+.am-whg { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.06); border: 1.5px solid var(--rand2); border-radius: 10px; padding: 3px 4px 3px 10px; }
+.am-whg:focus-within { border-color: #e09f3e; }
+.am-whg span { font-size: 12px; color: var(--mute); }
+.am-whg input { width: 70px; background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 700; padding: 5px 4px; outline: 0; }
+.am-we-sum { color: #e09f3e !important; }
+@media (max-width: 999px) { .am-we { margin: 0 4px 0 10px; align-self: center; white-space: nowrap; } }
