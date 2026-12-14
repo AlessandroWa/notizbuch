@@ -137,7 +137,7 @@ export function gesamt(a) {
 export function alsText(titel, ort, a) {
   const z = [`${titel}${ort ? ' – ' + ort : ''}`, ''];
   for (const r of a.raeume) {
-    z.push(`${r.name} (${TYPEN[r.typ]?.name || ''})`);
+    z.push(r.name);
     for (const k of TYPEN[r.typ].pos) {
       const zeilen = (r.zeilen[k] || []).filter(x => x.t.trim());
       if (!zeilen.length) continue;
@@ -190,7 +190,7 @@ export async function seiten(titel, ort, a, { breite = SB, nurErste = false } = 
   try {
     for (const r of a.raeume) {
       platz(200);
-      zeile(`${r.name}`, TYPEN[r.typ]?.name, { font: '600 40px system-ui, sans-serif', h: 66 });
+      zeile(r.name, '', { font: '600 40px system-ui, sans-serif', h: 66 });
       for (const kk of TYPEN[r.typ].pos) {
         const zs = (r.zeilen[kk] || []).filter(x => x.t.trim());
         if (!zs.length) continue;
