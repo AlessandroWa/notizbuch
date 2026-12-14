@@ -32,7 +32,7 @@ pruefe(r[6].fehler && r[7].wert === 3.5 && r[8].wert === 3, 'Fehler erkannt, ein
 await page.click('.baum-zeile:has-text("Auftrag") .nm');
 await page.click('[data-a=neu]'); await page.click('.menue [data-k=aufmass]');
 await page.waitForSelector('.am-main');
-pruefe(await page.locator('.am-r').count() === 1 && await page.locator('.am-typ .an').innerText() === 'Bad', 'Neues Aufmaß mit Raum „Bad“');
+pruefe(await page.locator('.am-r').count() === 1 && (await page.locator('.am-chip').first().innerText()).includes('Bad'), 'Neues Aufmaß mit Raum „Bad“');
 const tippe = async (pos, nr, text) => { const i = page.locator(`[data-pos=${pos}] .am-f`).nth(nr); await i.fill(text); };
 await tippe('wand', 0, '(1,45+3,23+1,45)x1,20');
 await page.press('[data-pos=wand] .am-f >> nth=0', 'Enter'); // neue Zeile
@@ -68,24 +68,32 @@ pruefe(await sum('Voranstrich') === '20,00 m²', 'Voranstrich von Hand überschr
 await page.click('.am-s[data-fest=voranstrich]'); await page.click('.menue [data-k=auto]');
 pruefe(await sum('Voranstrich') === '18,26 m²', 'zurück auf automatisch');
 
-// 3. Räume: umbenennen, neuer einfacher Raum
-await page.click('[data-a=umbenennen]'); await page.fill('.dlg input', 'Bad OG'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
-pruefe(await page.locator('.am-r.aktiv .am-r-name').innerText().then(t => t.startsWith('Bad OG')), 'Raum umbenannt');
-await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Flur'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
-await page.click('.menue [data-k=raum]');
-pruefe(await page.locator('[data-pos]').count() === 2 && !(await page.locator('[data-pos=wand]').count()), 'Einfacher Raum: nur Boden und Sockel');
+// 3. Räume: Dialog „Raum bearbeiten“ / „Neuer Raum“
+const dlgOk = async () => { await page.click('.am-dlg .primaer'); await page.waitForTimeout(150); };
+await page.click('.am-raumname');
+pruefe(await page.locator('.am-dlg [data-dt=typ]').allInnerTexts().then(t => t.map(x => x.replace(/^\S+\s/, '')).join('|') === 'Raum|Gäste-WC|Treppenlauf|Bad'), 'Dialog: Raumarten Raum, Gäste-WC, Treppenlauf, Bad');
+await page.fill('.am-dlg-name', 'Bad OG'); await dlgOk();
+pruefe(await page.locator('.am-r.aktiv .am-r-name').innerText().then(t => t.includes('Bad OG')), 'Raum umbenannt');
+await page.click('[data-a=raum-neu]');
+await page.click('.am-dlg [data-dt=typ][data-v=raum]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Flur', 'Neuer Raum: Name „Flur“ vorgeschlagen');
+await dlgOk();
+pruefe(await page.locator('[data-pos]').count() === 2 && !(await page.locator('[data-pos=wand]').count()), 'Raum: nur Boden und Sockel');
 await tippe('boden', 0, '4,10x1,20');
 await tippe('sockel', 0, '2x(4,10+1,20)-0,90');
 await page.click('.am-r:has-text("Flur") [data-a=raum-menue]'); await page.click('.menue [data-k=name]');
-await page.fill('.dlg input', 'Flur EG'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
-pruefe(await page.locator('.am-r:has-text("Flur EG")').count() === 1, 'Raum über Menü umbenannt');
+await page.click('.am-dlg [data-dt=gs][data-v=EG]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Flur EG', 'Geschoss EG antippen → Name „Flur EG“');
+await dlgOk();
+pruefe(await page.locator('.am-r:has-text("Flur EG")').count() === 1, 'Raum über Menü bearbeitet');
 const ges = await page.locator('.am-ges ~ .am-s').allInnerTexts();
 pruefe(ges.some(t => t.includes('Bodenfliesen') && t.includes('11,22 m²')) && ges.some(t => t.includes('Sockel') && t.includes('14,60 lfm')), 'Gesamt: Boden 6,30 + 4,92 = 11,22 m², Sockel 4,90 + 9,70 = 14,60 lfm');
 
 // Gäste-WC: wie Bad, aber ohne Abdichtung
-await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Gäste-WC'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
-await page.click('.menue [data-k=wc]');
-pruefe(await page.locator('.am-typ .an').innerText() === 'Gäste-WC' && await page.locator('[data-pos=wand]').count() === 1 && !(await page.locator('[data-pos=dichtband]').count()) && !(await page.locator('[data-stk=dichtecken]').count()), 'Gäste-WC: Wand, Boden, Sockel – ohne Dichtband/Dichtecken');
+await page.click('[data-a=raum-neu]'); await page.click('.am-dlg [data-dt=typ][data-v=wc]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Gäste-WC', 'Name „Gäste-WC“ vorgeschlagen');
+await dlgOk();
+pruefe(await page.locator('[data-pos=wand]').count() === 1 && !(await page.locator('[data-pos=dichtband]').count()) && !(await page.locator('[data-stk=dichtecken]').count()), 'Gäste-WC: Wand, Boden, Sockel – ohne Dichtband/Dichtecken');
 await tippe('wand', 0, '(1,0+1,2)x1,20');
 await page.click('[data-pos=wand] .am-marke');
 const wcMenue = await page.locator('.menue button').allInnerTexts();
@@ -93,19 +101,35 @@ await page.click('.menue [data-k=ablage]');
 pruefe(!wcMenue.some(t => t.startsWith('Dusche')) && wcMenue.some(t => t.startsWith('Ablage')), 'Gäste-WC: nur Ablage markierbar, keine Dusche/Wanne');
 const wcSum = await page.evaluate(() => { const o = []; for (const e of document.querySelector('.am-sum').children) { if (e.classList.contains('am-ges')) break; if (e.classList.contains('am-s')) o.push(e.innerText); } return o; });
 pruefe(wcSum.some(t => t.startsWith('Voranstrich')) && !wcSum.some(t => t.startsWith('Abdichtung')), 'Gäste-WC: Voranstrich ja, Abdichtung nein');
-pruefe(await page.locator('.am-typ button').allInnerTexts().then(t => t.join('|') === 'Raum|Gäste-WC|Treppenhaus|Bad'), 'Raumarten: Raum, Gäste-WC, Treppenhaus, Bad');
 await page.click('.am-r:has-text("Gäste-WC") [data-a=raum-menue]'); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150);
 
-// Treppenhaus
-await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Treppenhaus EG–1. OG'); await page.click('.dlg .primaer'); await page.waitForTimeout(150);
-await page.click('.menue [data-k=treppe]');
-pruefe((await page.locator('.am-pos-kopf b').allInnerTexts()).slice(0, 7).join('|') === 'Podeste|Flure|Trittstufen|Setzstufen|Treppensockel (gestuft)|Sockelleisten|Stufen- / Kantenprofile', 'Treppenhaus: Podeste, Flure, Tritt-/Setzstufen, Treppensockel, Sockel, Profile');
+// Treppenlauf im Treppenhaus
+await page.click('[data-a=raum-neu]'); await page.click('.am-dlg [data-dt=typ][data-v=treppe]');
+pruefe(await page.locator('.am-dlg [data-dt=bereich][data-v=treppe].an').count() === 1, 'Treppenlauf → Bereich Treppenhaus vorgewählt');
+await page.click('.am-dlg [data-dt=gs][data-v=EG]'); await page.click('.am-dlg [data-dt=bis][data-v="1. OG"]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Treppe EG → 1. OG', 'Name „Treppe EG → 1. OG“ vorgeschlagen');
+await dlgOk();
+pruefe((await page.locator('.am-pos-kopf b').allInnerTexts()).slice(0, 6).join('|') === 'Trittstufen|Setzstufen|Treppensockel (gestuft)|Zwischenpodest|Sockelleisten|Stufen- / Kantenprofile', 'Treppenlauf: Stufen, Treppensockel, Zwischenpodest mit Sockel, Profile');
+pruefe((await page.locator('.am-we').allInnerTexts()).includes('TREPPENHAUS'), 'Eigener Bereich „Treppenhaus“ in der Liste');
 await tippe('podest', 0, '2,40x1,30'); await tippe('tritt', 0, '14x1,20'); await tippe('setz', 0, '15x1,20');
 for (let i = 0; i < 14; i++) await page.click('[data-stk=stufen] [data-a=plus]');
 const tSum = await page.locator('.am-sum').innerText();
-pruefe(/Podeste\s*3,12 m²/.test(tSum) && /Trittstufen\s*16,80 lfm/.test(tSum) && /Setzstufen\s*18,00 lfm/.test(tSum) && /Stufen\s*14 Stk/.test(tSum), 'Treppenhaus rechnet: Podest 3,12 m², Tritt 16,80 lfm, Setz 18,00 lfm, 14 Stufen');
-pruefe((await page.locator('.am-r:has-text("Treppenhaus") small').innerText()).includes('3,12 m²'), 'Raumliste zeigt Treppenhaus-Fläche');
-await page.click('.am-r:has-text("Treppenhaus") [data-a=raum-menue]'); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150);
+pruefe(/Zwischenpodest\s*3,12 m²/.test(tSum) && /Trittstufen\s*16,80 lfm/.test(tSum) && /Setzstufen\s*18,00 lfm/.test(tSum) && /Stufen\s*14 Stk/.test(tSum), 'Treppenlauf rechnet: Podest 3,12 m², Tritt 16,80 lfm, Setz 18,00 lfm, 14 Stufen');
+const tInfo = await page.locator('.am-r:has-text("Treppe EG") small').innerText(); pruefe(tInfo.includes('14 Stufen · 3,12 m² Podest'), 'Raumliste: 14 Stufen · 3,12 m² Podest');
+// Flur im Treppenhaus
+await page.click('[data-a=raum-neu]');
+pruefe(await page.locator('.am-dlg [data-dt=bereich][data-v=treppe].an').count() === 1, 'Neuer Raum übernimmt Bereich Treppenhaus');
+await page.click('.am-dlg [data-dt=typ][data-v=raum]'); await page.click('.am-dlg [data-dt=gs][data-v="1. OG"]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Flur 1. OG', 'Name „Flur 1. OG“');
+await dlgOk();
+// Raumart umstellen benennt um (solange nicht selbst benannt)
+await page.click('.am-raumname'); await page.click('.am-dlg [data-dt=typ][data-v=bad]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Bad', 'Raumart wechseln → Name wechselt mit');
+await page.click('.am-dlg [data-x=abbrechen]');
+await page.click('.am-r:has-text("Bad OG") .am-r-name'); await page.click('.am-raumname'); await page.click('.am-dlg [data-dt=typ][data-v=wc]');
+pruefe(await page.inputValue('.am-dlg-name') === 'Bad OG', 'Eigener Name bleibt beim Umstellen');
+await page.click('.am-dlg [data-x=abbrechen]');
+for (const n of ['Treppe EG', 'Flur 1. OG']) { await page.click(`.am-r:has-text("${n}") [data-a=raum-menue]`); await page.click('.menue [data-k=weg]'); await page.click('.dlg .gefahr'); await page.waitForTimeout(150); }
 
 // 4. Text kopieren
 await page.click('[data-a=kopieren]');

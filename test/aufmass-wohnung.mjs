@@ -17,31 +17,39 @@ const ok = async () => { await page.click('.dlg .primaer'); await page.waitForTi
 const tippe = (pos, nr, t) => page.locator(`[data-pos=${pos}] .am-f`).nth(nr).fill(t);
 
 pruefe(!(await page.locator('.am-we').count()), 'Ohne Wohnung: Liste wie bisher, keine Gruppen');
-await page.fill('[data-feld=whg]', '1'); await page.fill('[data-feld=geschoss]', 'EG'); await page.press('[data-feld=geschoss]', 'Enter');
+const dlgOk = async () => { await page.click('.am-dlg .primaer'); await page.waitForTimeout(150); };
+await page.click('.am-raumname'); await page.click('.am-dlg [data-dt=bereich][data-v=neu]');
+pruefe(await page.inputValue('.am-dlg-whg') === '1', 'Neue Wohnung: Nummer 1 vorgeschlagen');
+await page.click('.am-dlg [data-dt=gs][data-v=EG]'); await dlgOk();
 await tippe('wand', 0, '2,00x2,50'); await tippe('boden', 0, '2,00x1,50');
 pruefe(await page.locator('.am-we').first().innerText() === 'WOHNUNG 1 · EG', 'Gruppe „Wohnung 1 · EG“');
 // neuer Raum übernimmt Wohnung
-await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Flur'); await ok(); await page.click('.menue [data-k=raum]');
-pruefe(await page.inputValue('[data-feld=whg]') === '1' && await page.inputValue('[data-feld=geschoss]') === 'EG', 'Neuer Raum übernimmt Wohnung und Geschoss');
+await page.click('[data-a=raum-neu]');
+pruefe(await page.locator('.am-dlg [data-dt=whg].an').innerText() === 'Wohnung 1 · EG', 'Neuer Raum: Wohnung 1 · EG vorgewählt');
+await page.click('.am-dlg [data-dt=typ][data-v=raum]'); await dlgOk();
 await tippe('boden', 0, '4,00x1,00');
-// Treppenhaus ohne Wohnung
-await page.click('[data-a=raum-neu]'); await page.fill('.dlg input', 'Treppenhaus'); await ok(); await page.click('.menue [data-k=raum]');
-await page.fill('[data-feld=whg]', ''); await page.fill('[data-feld=geschoss]', ''); await page.press('[data-feld=geschoss]', 'Enter');
+// Treppenlauf aus einer Wohnung heraus → landet im Treppenhaus
+await page.click('[data-a=raum-neu]'); await page.click('.am-dlg [data-dt=typ][data-v=treppe]');
+pruefe(await page.locator('.am-dlg [data-dt=bereich][data-v=treppe].an').count() === 1 && await page.locator('.am-dlg [data-dt=bis]').count() > 0, 'Treppenlauf wechselt automatisch in den Bereich Treppenhaus (mit von → bis)');
+await page.click('.am-dlg [data-x=abbrechen]');
+// Raum ohne Zuordnung
+await page.click('[data-a=raum-neu]'); await page.click('.am-dlg [data-dt=bereich][data-v=""]'); await page.click('.am-dlg [data-dt=typ][data-v=raum]');
+await page.fill('.am-dlg-name', 'Kellerflur'); await dlgOk();
 await tippe('boden', 0, '10');
-pruefe((await page.locator('.am-we').allInnerTexts()).join('|') === 'WOHNUNG 1 · EG|OHNE WOHNUNG', 'Gruppen: Wohnung 1 und „Ohne Wohnung“');
+pruefe((await page.locator('.am-we').allInnerTexts()).join('|') === 'WOHNUNG 1 · EG|OHNE ZUORDNUNG', 'Gruppen: Wohnung 1 und „Ohne Zuordnung“');
 // Wohnung kopieren
 await page.click('.am-we:has-text("Wohnung 1") [data-a=whg-menue]'); await page.click('.menue [data-k=kopie]');
 pruefe(await page.inputValue('.dlg input') === '2', 'Nächste Nummer wird vorgeschlagen (2)');
 await ok(); await page.fill('.dlg input', '1. OG'); await ok();
 const gr = await page.locator('.am-we').allInnerTexts();
-pruefe(gr.join('|') === 'WOHNUNG 1 · EG|WOHNUNG 2 · 1. OG|OHNE WOHNUNG', 'Wohnung 2 · 1. OG kopiert: ' + gr.join(', '));
+pruefe(gr.join('|') === 'WOHNUNG 1 · EG|WOHNUNG 2 · 1. OG|OHNE ZUORDNUNG', 'Wohnung 2 · 1. OG kopiert: ' + gr.join(', '));
 pruefe(await page.locator('.am-r').count() === 5 && await page.inputValue('[data-pos=wand] .am-f >> nth=0') === '2,00x2,50', 'Räume samt Maßen kopiert');
 const sum = await page.locator('.am-sum').innerText();
 pruefe(/SUMME WOHNUNG 2 · 1\. OG[\s\S]*Bodenfliesen\s*7,00 m²/.test(sum) && /GESAMT HAUS[\s\S]*Bodenfliesen\s*24,00 m²/.test(sum), 'Summe Wohnung 2 = 7,00 m², Gesamt Haus = 24,00 m²');
 // Text
 await page.click('[data-a=kopieren]');
 const text = await page.evaluate(() => navigator.clipboard.readText()); await page.click('.dlg .primaer');
-pruefe(text.includes('=== Wohnung 1 · EG ===') && text.includes('Summe Wohnung 2 · 1. OG') && text.includes('=== Ohne Wohnung ===') && text.includes('Gesamt Haus'), 'Text mit Wohnungen, Zwischensummen und Gesamt Haus');
+pruefe(text.includes('=== Wohnung 1 · EG ===') && text.includes('Summe Wohnung 2 · 1. OG') && text.includes('=== Ohne Zuordnung ===') && text.includes('Gesamt Haus'), 'Text mit Wohnungen, Zwischensummen und Gesamt Haus');
 // Nummer ändern für alle Räume der Wohnung
 await page.click('.am-we:has-text("Wohnung 2") [data-a=whg-menue]'); await page.click('.menue [data-k=aendern]');
 await page.fill('.dlg input', 'WE 2a'); await ok(); await ok();

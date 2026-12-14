@@ -31,6 +31,9 @@ Wandzeilen markierbar: Dusche/Wanne (zählt zur Abdichtung), Ablage (Fläche ble
 lfm Ablage). Voranstrich = Wand + Boden, Abdichtung = Dusche + Wanne + Boden, beides von Hand überschreibbar. Sockel auch
 im Bad. Zähler für Dichtecken, Manschetten, Bohrlöcher (psch), Feld „Sonstiges“. Zusammenfassung je Raum und gesamt,
 „Text kopieren“ für die Rechnung, PDF mit Rechenwegen und WALZ-Logo. Auf iPad/Handy eigene Zahlentastatur.
+Raum-Dialog (seit 0.8.5): „+ Raum“ und Antippen von Name/Chips öffnen einen Dialog: Was (Raum, Gäste-WC, Treppenlauf, Bad),
+Wo (Wohnung, Treppenhaus, neue Wohnung, ohne), Geschoss (KG–DG oder frei; Treppenlauf: von → bis), Name als Vorschlag
+(folgt der Raumart, bis man ihn selbst ändert). Bereiche links: Wohnungen, Treppenhaus, ohne Zuordnung.
 Treppenhaus (seit 0.8.4): Raumart mit Podesten, Fluren (m²), Tritt-/Setzstufen (Anzahl x Breite = lfm), Stufen (Stk),
 Treppensockel gestuft, Sockel, Stufen-/Kantenprofile (lfm).
 Mehrfamilienhaus (seit 0.8.3): je Raum optional Wohnung und Geschoss; dann Liste nach Wohnungen gruppiert, „Wohnung kopieren“

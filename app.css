@@ -421,3 +421,21 @@ body.schreiben #anmelde-banner { display: none; }
 .am-whg input { width: 70px; background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 700; padding: 5px 4px; outline: 0; }
 .am-we-sum { color: #e09f3e !important; }
 @media (max-width: 999px) { .am-we { margin: 0 4px 0 10px; align-self: center; white-space: nowrap; } }
+/* Aufmaß: Raum-Dialog, Symbole, Bereiche */
+.am-r-name { display: flex; gap: 9px; align-items: flex-start; }
+.am-ic { width: 26px; height: 26px; flex: none; border-radius: 7px; display: grid; place-items: center; font-size: 14px; background: rgba(255,255,255,.1); margin-top: 1px; }
+.am-we.treppe { color: #8ec5ff; }
+.am-we.ohne { color: var(--mute); }
+.am-kopf { gap: 8px 10px; }
+.am-chip { padding: 5px 12px; border-radius: 14px; background: rgba(255,255,255,.1); font-size: 14px; }
+.am-chip.leise { background: none; color: var(--mute); }
+.am-chip:hover { background: rgba(255,255,255,.16); }
+.am-dlg { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.am-lab { font-size: 12px; letter-spacing: .08em; color: var(--mute); font-weight: 700; margin: 16px 0 8px; }
+.am-crow { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.am-crow.klein { margin-bottom: 8px; }
+.am-crow.klein .am-c { padding: 5px 11px; font-size: 14px; }
+.am-c { padding: 8px 14px; border-radius: 12px; border: 1.5px solid var(--rand2); font-size: 15px; }
+.am-c.an { background: var(--text); color: var(--logo); border-color: var(--text); font-weight: 700; }
+.dlg .am-dlg-frei { width: 110px; height: 38px; padding: 0 10px !important; font-size: 15px !important; }
+.am-dlg-tipp { color: var(--mute); font-size: 13px; margin: 6px 0 0; }
