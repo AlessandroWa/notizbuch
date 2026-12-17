@@ -5,6 +5,12 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Design NEO (seit 0.9.0)
+WALZ-Farbkonzept NEO (J11) wie die anderen Programme: schieferblaue Leiste links (84 px, Logo, Ordner, Suche, Papierkorb,
+Abgleich, Einstellungen), weiße Ordnerliste, weiße Karten auf hellem Grau, Grün als einziger Akzent, Schrift IBM Plex Sans
+(liegt in `vendor/fonts`, SIL OFL). Farben nur über die Variablen aus `walz.css` (`app.css` oben). Ordner behalten ihre
+farbigen Symbole. Einstellungen › Darstellung: automatisch (wie das Gerät), hell oder dunkel.
+
 ### Neu in 0.7.0
 - Aussehen nach Entwurf B: farbige Ordner-Symbole, Anzahl je Ordner, Unterordner mit Linie, farbige Kacheln;
   Unterordner zeigen die Farbe ihres Hauptordners (eigene Farbe möglich)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Notizbuch</title>
-<meta name="theme-color" content="#424041">
+<meta name="theme-color" content="#1D2A33">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -13,9 +13,19 @@
 <link rel="icon" href="icons/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
+<script>/* Darstellung (hell/dunkel/automatisch) vor dem ersten Zeichnen setzen */ try { const t = localStorage.getItem('nb.darstellung'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
+<nav id="rail" class="rail" aria-label="Hauptmenü">
+  <img class="rail-logo" src="icons/logo-walz.svg" alt="WALZ">
+  <button class="rail-p" data-a="ordner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Ordner</span></button>
+  <button class="rail-p" data-a="suche"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.6 15.6L20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Suche</span></button>
+  <button class="rail-p" data-a="papierkorb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Papierkorb</span><i class="rail-anz" id="rail-korb" hidden></i></button>
+  <span class="rail-sp"></span>
+  <button class="rail-p aktualisieren" id="aktualisieren" data-a="aktualisieren" title="Jetzt mit OneDrive abgleichen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Abgleich</span></button>
+  <button class="rail-p" data-a="einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Einstellungen</span></button>
+</nav>
 <aside id="side" class="side" aria-label="Seitenleiste"></aside>
 <main id="main" class="main"><p class="leer">Wird geladen …</p></main>
 <noscript>Diese App braucht JavaScript.</noscript>

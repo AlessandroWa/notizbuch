@@ -15,6 +15,20 @@ import { esc, datum, VERSION } from './util.js';
 
 const side = document.getElementById('side');
 const main = document.getElementById('main');
+const rail = document.getElementById('rail');
+
+// ---------- Darstellung: automatisch (wie das Gerät), hell oder dunkel ----------
+const darstellung = () => localStorage.getItem('nb.darstellung') || '';
+function setzeDarstellung(v) {
+  if (v) { localStorage.setItem('nb.darstellung', v); document.documentElement.dataset.theme = v; }
+  else { localStorage.removeItem('nb.darstellung'); delete document.documentElement.dataset.theme; }
+  faerbeStatusleiste();
+}
+function faerbeStatusleiste() {
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--leiste').trim() || '#1D2A33';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', faerbeStatusleiste);
 const ORDNER_PFAD = 'M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.2h7A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z';
 const ordnerSymbol = (farbe, gr = 22) => `<svg class="osym" width="${gr}" height="${gr}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ORDNER_PFAD}" fill="${farbe}"/><path d="M3 9h18" stroke="rgba(255,255,255,.35)" stroke-width="1.4"/></svg>`;
 // Anzahl Notizen je Ordner inklusive Unterordner
@@ -84,7 +98,7 @@ function zeichneSeite() {
     <div class="side-oben">
       <img class="logo" src="icons/logo-walz.svg" alt="WALZ">
       <span class="sp"></span>
-      <button class="rund aktualisieren" id="aktualisieren" data-a="aktualisieren" aria-label="Jetzt aktualisieren" title="Jetzt aktualisieren: mit OneDrive abgleichen">${SVG.aktualisieren}</button>
+      <button class="rund aktualisieren" data-a="aktualisieren" aria-label="Jetzt aktualisieren" title="Jetzt aktualisieren: mit OneDrive abgleichen">${SVG.aktualisieren}</button>
       <button class="rund" data-a="einstellungen" aria-label="Einstellungen" title="Einstellungen">${SVG.gear}</button>
     </div>
     <label class="suche">${SVG.lupe}<input type="search" id="suche" placeholder="Suchen" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label>
@@ -92,7 +106,9 @@ function zeichneSeite() {
     <nav class="baum" role="tree" aria-label="Ordner">${zeilen.join('')}</nav>
     <button class="papierkorb-zeile${art === 'papierkorb' ? ' aktiv' : ''}" data-a="papierkorb">${SVG.korb}<span>Papierkorb</span><span class="anz" id="korb-anz" hidden></span></button>
     <button class="sync-zeile" id="sync-zeile" data-a="einstellungen" hidden></button>`;
-  store.papierkorb().then(l => { const a = document.getElementById('korb-anz'); if (a) { a.hidden = !l.length; a.textContent = l.length; } }).catch(() => {});
+  store.papierkorb().then(l => { for (const a of [document.getElementById('korb-anz'), document.getElementById('rail-korb')]) if (a) { a.hidden = !l.length; a.textContent = l.length; } }).catch(() => {});
+  const railAktiv = art === 'suche' ? 'suche' : art === 'papierkorb' ? 'papierkorb' : art === 'einstellungen' ? 'einstellungen' : 'ordner';
+  for (const b of rail.querySelectorAll('[data-a]')) b.classList.toggle('on', b.dataset.a === railAktiv);
   zeigeSync();
 }
 
@@ -123,8 +139,7 @@ async function aktualisieren() {
 }
 
 function zeigeSync() {
-  const knopf = document.getElementById('aktualisieren');
-  if (knopf) {
+  for (const knopf of document.querySelectorAll('.aktualisieren')) {
     knopf.classList.toggle('dreht', !!sync.status.laeuft);
     knopf.classList.toggle('warnung', !!sync.status.fehler || (sync.eingerichtet() && !sync.status.angemeldet));
     knopf.hidden = !sync.eingerichtet();
@@ -148,6 +163,14 @@ function zeigeSync() {
 window.addEventListener('online', zeigeSync);
 window.addEventListener('offline', zeigeSync);
 
+rail.addEventListener('click', e => {
+  const r = e.target.closest('[data-a]')?.dataset.a;
+  if (r === 'ordner') return geh('#/ordner/' + (store.folder(aktuellerOrdner) ? aktuellerOrdner : store.folder(localStorage.getItem('nb.zuletzt')) ? localStorage.getItem('nb.zuletzt') : store.todoId()));
+  if (r === 'suche') { const i = document.getElementById('suche'); i?.focus(); i?.select(); return; }
+  if (r === 'papierkorb') return geh('#/papierkorb');
+  if (r === 'einstellungen') return geh('#/einstellungen');
+  if (r === 'aktualisieren') return aktualisieren();
+});
 side.addEventListener('click', async e => {
   const a = e.target.closest('[data-a]')?.dataset.a;
   if (a === 'klapp') {
@@ -404,6 +427,9 @@ function zeichneSuche(q) {
 async function zeichneEinstellungen() {
   main.innerHTML = kopf('<span>Einstellungen</span>', '') + `<h1>Einstellungen</h1>
   <section class="einst">
+    <h2>Darstellung</h2>
+    <p>Hell oder dunkel – oder automatisch wie am Gerät eingestellt.</p>
+    <div class="wahl" role="radiogroup" aria-label="Darstellung">${[['', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([v, t]) => `<button class="wahl-p${darstellung() === v ? ' an' : ''}" role="radio" aria-checked="${darstellung() === v}" data-a="darstellung" data-v="${v}">${t}</button>`).join('')}</div>
     <h2>OneDrive-Abgleich</h2>
     ${sync.eingerichtet() ? `
       <p id="sync-status"></p>
@@ -606,6 +632,7 @@ main.addEventListener('click', async e => {
   if (a === 'ordner-teilen') return ordnerAlsPdf(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'ordner-teams') return ordnerAnTeams(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'ordner-x') return ordnerWeg(el.closest('[data-ordner]').dataset.ordner);
+  if (a === 'darstellung') { setzeDarstellung(el.dataset.v); return zeichneEinstellungen(); }
   if (a === 'sicherung') return exportieren(el);
   if (a === 'ordnung') {
     if (!await ui.bestaetige('ACHTUNG: Das macht dein eigenes Einsortieren rückgängig! Alle aus Notability übernommenen Notizen wandern zurück in ihre ursprünglichen Notability-Ordner, auch die, die du selbst verschoben hast. Doppelte ohne eigene Handschrift werden entfernt, leere Ordner aufgeräumt. Nur benutzen, wenn alles durcheinander ist.', 'Trotzdem zurücksetzen', true)) return;
@@ -978,6 +1005,7 @@ function render() {
   store.beiAenderung(sync.geaendert);
   window.notizbuchSync = sync; // für Tests und Fehlersuche
   sync.beiStatus(zeigeSync);
+  faerbeStatusleiste();
   window.addEventListener('hashchange', render);
   dateienEinrichten();
   ziehenEinrichten({
