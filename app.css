@@ -699,3 +699,60 @@ body.schreiben .rail { display: none; }
   .fb-feld.mass { flex: 1; }
   .fb-bild { margin-left: 0; }
 }
+
+/* Animation unten in der Übersicht (js/laeufer.js) */
+.laeufer { position: fixed; bottom: calc(4px + env(safe-area-inset-bottom)); left: 0; z-index: 5; display: flex; align-items: flex-end; gap: 26px; pointer-events: none; animation: lf-weg 16s linear both; }
+.laeufer svg { overflow: visible; flex: none; }
+.lf-fliese g { transform-origin: 22px 22px; animation: lf-roll 1.1s linear infinite; }
+.lf-fliese { animation: lf-hopp .275s ease-in-out infinite alternate; }
+.lf-b, .lf-a { animation: lf-schritt .28s ease-in-out infinite alternate; }
+.lf-b.b, .lf-a.a { animation-direction: alternate-reverse; }
+.lf-a { animation-name: lf-arm; }
+.lf-hopp { animation: lf-hopp .28s ease-in-out infinite alternate; }
+.lf-ente { animation: lf-hopp .4s ease-in-out infinite alternate; }
+.lf-schweiss { animation: lf-blink .6s steps(2) infinite; }
+@keyframes lf-weg { from { transform: translateX(100vw); } to { transform: translateX(-110%); } }
+@keyframes lf-roll { to { transform: rotate(-360deg); } }
+@keyframes lf-hopp { to { transform: translateY(-5px); } }
+@keyframes lf-schritt { from { transform: rotate(42deg); } to { transform: rotate(-42deg); } }
+@keyframes lf-arm { from { transform: rotate(16deg); } to { transform: rotate(-16deg); } }
+@keyframes lf-blink { to { opacity: 0; } }
+body.schreiben .laeufer { display: none; }
+.laeufer.schlitten { gap: 8px; font-size: 38px; line-height: 1; white-space: nowrap; }
+.laeufer i { font-style: normal; animation: lf-hopp .4s ease-in-out infinite alternate; }
+.laeufer i:nth-child(2) { animation-delay: -.2s; }
+.laeufer i:nth-child(3) { animation-delay: -.3s; }
+.laeufer b { position: relative; font-weight: 400; padding-top: 14px; }
+.laeufer u { position: absolute; left: 7px; top: 0; font-size: 29px; text-decoration: none; }
+.laeufer.schnecke { animation-duration: 45s; }
+.laeufer.surfer { animation-duration: 9s; gap: 4px; }
+.lf-skate { position: relative; display: block; padding-bottom: 20px; }
+.lf-skate .lf-brett { position: absolute; left: -4px; bottom: 0; }
+.lf-skate .lf-hopp { animation: lf-wiege .7s ease-in-out infinite alternate; transform-origin: 50% 100%; transform-box: fill-box; }
+.lf-rad { animation: lf-roll .4s linear infinite; }
+.lf-saege { animation: lf-roll .5s linear infinite; }
+.lf-turm { transform-origin: 18px 48px; animation: lf-wiege .5s ease-in-out infinite alternate; }
+.lf-t.oben { animation: lf-rutsch .5s ease-in-out infinite alternate; }
+.lf-fliege { margin-bottom: 34px; animation: lf-summ .9s ease-in-out infinite alternate; }
+.lf-fluegel { animation: lf-flatter .09s linear infinite alternate; }
+.lf-kriech { transform-origin: 110px 79px; animation: lf-kriech 1.1s ease-in-out infinite alternate; }
+@keyframes lf-wiege { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@keyframes lf-rutsch { from { transform: translateX(-3px); } to { transform: translateX(4px); } }
+@keyframes lf-summ { from { transform: translateY(8px) rotate(-6deg); } to { transform: translateY(-14px) rotate(8deg); } }
+@keyframes lf-flatter { from { transform: rotate(-10deg); } to { transform: rotate(16deg) scaleY(.7); } }
+@keyframes lf-kriech { from { transform: scaleX(.95); } to { transform: scaleX(1.04); } }
+.fb-und { align-self: center; font-size: 13px; color: var(--muted); }
+.fb-cm { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; font-size: 14px; color: var(--muted); }
+.fb .fb-cm input { width: 58px; text-align: center; }
+.fb-kunde .fb-zeile { margin-bottom: 10px; }
+.fb-kunde p.fb-lab { margin: 14px 0 6px; font-weight: 600; color: var(--text); }
+.fb-kunde .fb-feld { flex: 1 1 180px; }
+.fb-kunde .fb-feld.k-plz { flex: 0 1 100px; }
+.am-pos-kopf .fb-lab { display: inline; margin: 0 auto 0 8px; }
+.laeufer.staub { gap: 0; animation-duration: 20s; }
+.laeufer.staub > svg:first-child { margin-right: -34px; }
+.lf-staub { margin-left: -150px; }
+.lf-ruettel { animation: lf-ruettel .07s linear infinite alternate; }
+.lf-wolke { opacity: 0; transform-box: fill-box; transform-origin: center; animation: lf-wolke 2.4s ease-out infinite; }
+@keyframes lf-ruettel { from { transform: translate(-.8px, .6px); } to { transform: translate(.8px, -.6px); } }
+@keyframes lf-wolke { 0% { opacity: 0; transform: scale(.25); } 15% { opacity: .9; } 55% { opacity: .75; } 100% { opacity: 0; transform: translate(170px, -38px) scale(2); } }

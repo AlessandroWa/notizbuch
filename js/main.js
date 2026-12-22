@@ -7,7 +7,8 @@ import { VORLAGEN } from './vorlagen.js';
 import { pdfAusSeiten } from './pdfexport.js';
 import { makeThumb, seitenCanvas } from './vorschau.js';
 import { oeffneAufmass, neuesAufmass, seiten as aufmassSeiten } from './aufmass.js';
-import { oeffneFensterbank, neueFensterbaenke, seiten as fensterbankSeiten } from './fensterbank.js';
+import * as laeufer from './laeufer.js';
+import { oeffneFensterbank, neueFensterbaenke, seiten as fensterbankSeiten, pdfTitel as fensterbankTitel } from './fensterbank.js';
 import * as sync from './sync.js';
 import { ziehenEinrichten } from './ziehen.js';
 import { openEditor } from './editor.js';
@@ -431,6 +432,9 @@ async function zeichneEinstellungen() {
     <h2>Darstellung</h2>
     <p>Hell oder dunkel – oder automatisch wie am Gerät eingestellt.</p>
     <div class="wahl" role="radiogroup" aria-label="Darstellung">${[['', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([v, t]) => `<button class="wahl-p${darstellung() === v ? ' an' : ''}" role="radio" aria-checked="${darstellung() === v}" data-a="darstellung" data-v="${v}">${t}</button>`).join('')}</div>
+    <h2>Animation</h2>
+    <p>Läuft alle paar Minuten unten durch die Übersicht, nie beim Schreiben. Gilt nur für dieses Gerät.</p>
+    <div class="wahl" role="radiogroup" aria-label="Animation">${[...Object.entries(laeufer.FIGUREN).map(([v, f]) => [v, f[0]]), ['wechsel', 'Abwechselnd'], ['aus', 'Aus']].map(([v, t]) => `<button class="wahl-p${laeufer.auswahl() === v ? ' an' : ''}" role="radio" aria-checked="${laeufer.auswahl() === v}" data-a="animation" data-v="${v}">${t}</button>`).join('')}</div>
     <h2>OneDrive-Abgleich</h2>
     ${sync.eingerichtet() ? `
       <p id="sync-status"></p>
@@ -482,7 +486,7 @@ const ortVon = n => store.path(n.folderId).map(f => f.name).join(' › ');
 // Dokumente mit eigenem Formular statt Schreibfläche: Daten in n[art], Seiten für PDF und Vorschaubild
 const FORMULARE = {
   aufmass: { name: 'Aufmaß Fliesen', titel: 'Aufmaß Fliesen', oeffne: oeffneAufmass, neu: neuesAufmass, seiten: aufmassSeiten },
-  fensterbank: { name: 'Fensterbänke aufmessen', titel: 'Fensterbänke', oeffne: oeffneFensterbank, neu: neueFensterbaenke, seiten: fensterbankSeiten },
+  fensterbank: { name: 'Fensterbänke aufmessen', titel: 'Fensterbänke', oeffne: oeffneFensterbank, neu: neueFensterbaenke, seiten: fensterbankSeiten, pdfTitel: fensterbankTitel },
 };
 const formularSeiten = (n, opt) => FORMULARE[n.art].seiten(n.title, ortVon(n), n[n.art] || FORMULARE[n.art].neu(), opt);
 
@@ -496,8 +500,9 @@ async function vorschauFuer(n) {
   return makeThumb(p);
 }
 // Seiten einer Notiz für das PDF
-async function pdfQuellen(n) {
-  if (FORMULARE[n.art]) return (await formularSeiten(n)).map(c => () => c);
+// art: Dokumentart eines Formulars (z. B. 'bestellung'), leer = allgemeine Fassung
+async function pdfQuellen(n, art) {
+  if (FORMULARE[n.art]) return (await formularSeiten(n, { art })).map(c => () => c);
   return (await store.loadPages(n)).map(p => () => seitenCanvas(p, 1654));
 }
 
@@ -512,7 +517,7 @@ async function oeffneFormular(n) {
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
     onChange: async a => { if (!store.note(id)) return; await store.updateNote(id, { [n.art]: a }); vorschauNeu(id); },
-    onExport: () => alsPdf(id),
+    onExport: art => alsPdf(id, art),
     onDelete: () => loescheOffeneNotiz(id),
   });
 }
@@ -640,6 +645,7 @@ main.addEventListener('click', async e => {
   if (a === 'ordner-teilen') return ordnerAlsPdf(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'ordner-teams') return ordnerAnTeams(el.closest('[data-ordner]').dataset.ordner);
   if (a === 'ordner-x') return ordnerWeg(el.closest('[data-ordner]').dataset.ordner);
+  if (a === 'animation') { laeufer.setzeAuswahl(el.dataset.v); return zeichneEinstellungen(); }
   if (a === 'darstellung') { setzeDarstellung(el.dataset.v); return zeichneEinstellungen(); }
   if (a === 'sicherung') return exportieren(el);
   if (a === 'ordnung') {
@@ -748,15 +754,16 @@ async function gibDateiAus(datei, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-async function alsPdf(id) {
+async function alsPdf(id, art = '') {
   const n = store.note(id);
   if (!n) return;
+  const titel = (art && FORMULARE[n.art]?.pdfTitel?.(n, art)) || n.title;
   const f = ui.fortschritt('PDF wird erstellt');
   let datei;
-  try { datei = await pdfAusSeiten(n.title, await pdfQuellen(n), (t, x) => f.setze(t, x)); }
+  try { datei = await pdfAusSeiten(titel, await pdfQuellen(n, art), (t, x) => f.setze(t, x)); }
   catch (err) { f.zu(); return ui.meldung('PDF-Export fehlgeschlagen: ' + (err.message || err)); }
   f.zu();
-  await gibDatei(datei, `PDF „${n.title}“ ist fertig`);
+  await gibDatei(datei, `PDF „${titel}“ ist fertig`);
 }
 
 // Ganzer Ordner (mit Unterordnern) als ein PDF
@@ -1045,6 +1052,7 @@ function render() {
       else if (art !== 'notiz') zeichneSeite();
     },
   });
+  laeufer.starte();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) updatesEinrichten();
 })();
 document.addEventListener('gesturestart', e => e.preventDefault());

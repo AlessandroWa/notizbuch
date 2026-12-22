@@ -5,6 +5,17 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Animation (seit 0.12.0)
+`js/laeufer.js`: kleine Figuren laufen alle 3 Minuten unten durch die Übersicht, nie in einer offenen Notiz. Auswahl unter
+Einstellungen › Animation (eine Figur, „Abwechselnd“ oder „Aus“), je Gerät in `nb.animation`. Weihnachtsfiguren kommen bei
+„Abwechselnd“ nur im Dezember. Neue Figuren in `FIGUREN` eintragen.
+
+### Fensterbänke: Bestellung und Lieferschein (seit 0.12.0)
+Teilen › Bestellung (für den Lieferanten: nur Name und Ort, keine Anschrift, kein Ordner, kein Notiztitel) oder Lieferschein
+(für die Monteure: volle Anschrift, Telefon, Hinweis, Unterschrift). Kundendaten in `fensterbank.kunde`. Fehlende Angaben
+werden vorher gemeldet. Agglo mit Farbe (`farbe`), Kantenbearbeitung je Ausführung (`fase`, `kante`), Köpfe RK/LK
+wahlweise nur einige cm ab Vorderkante (`kopf`), danach rechnen auch die lfm.
+
 ### Fensterbänke aufmessen (seit 0.11.0)
 Neu › „Fensterbänke aufmessen“ (`js/fensterbank.js`, Daten in `note.fensterbank`): je Ausführung Innen/Außen, Material,
 Oberfläche, Stärke; darunter Bänke mit Raum, Stück, Länge, Breite und bearbeiteten Kanten VK/RK/LK (von vorne gesehen).
