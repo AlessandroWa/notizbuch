@@ -499,7 +499,9 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   }
   const fokus = id => { const i = mainEl.querySelector(`[data-z="${id}"] .am-f`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
 
-  root.addEventListener('click', async e => {
+  // Klicks am eigenen Element abfangen, nicht am Hauptbereich: der bleibt bestehen und würde bei jedem Öffnen
+  // einen weiteren Empfänger sammeln (dann gingen Dialoge doppelt auf).
+  root.querySelector('.am').addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a2 = b.dataset.a, r = raum();
     if (a2 === 'back') return onBack();

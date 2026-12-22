@@ -61,6 +61,12 @@ if (process.env.SHOT_DIR) {
   const u = await page.evaluate(async () => { const { seiten } = await import('./js/aufmass.js'); const st = await import('./js/store.js'); const n = [...st.state.notes.values()].find(x => x.art === 'aufmass'); const s = await seiten(n.title, 'MFH', n.aufmass); return s.map(c => c.toDataURL('image/png')); });
   u.forEach((d, i) => fs.writeFileSync(process.env.SHOT_DIR + `/aufmass-whg-pdf${i + 1}.png`, Buffer.from(d.split(',')[1], 'base64')));
 }
+// Erneut öffnen: „+ Raum“ darf nur EIN Fenster öffnen (früher sammelten sich Klick-Empfänger)
+await page.click('[data-a=back]'); await page.waitForSelector('.karte');
+for (let i = 0; i < 2; i++) { await page.click('.karte .karte-bild'); await page.waitForSelector('.am-main'); if (i === 0) { await page.click('[data-a=back]'); await page.waitForSelector('.karte'); } }
+await page.click('[data-a=raum-neu]'); await page.waitForTimeout(300);
+pruefe(await page.locator('dialog.am-dlg').count() === 1, 'Nach mehrmaligem Öffnen geht „Neuer Raum“ nur einmal auf');
+await page.click('.am-dlg [data-x=abbrechen]');
 pruefe(!logs.length, 'keine Fehler' + (logs.length ? ': ' + logs.join(' | ') : ''));
 await browser.close(); server.close();
 console.log(fehler ? `\n${fehler} Fehler` : '\nAlles OK');
