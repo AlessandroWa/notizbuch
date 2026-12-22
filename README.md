@@ -13,14 +13,14 @@ Einstellungen › Animation (eine Figur, „Abwechselnd“ oder „Aus“), je G
 ### Fensterbänke: Bestellung und Lieferschein (seit 0.12.0)
 Teilen › Bestellung (für den Lieferanten: nur Name und Ort, keine Anschrift, kein Ordner, kein Notiztitel) oder Lieferschein
 (für die Monteure: volle Anschrift, Telefon, Hinweis, Unterschrift). Kundendaten in `fensterbank.kunde`. Fehlende Angaben
-werden vorher gemeldet. Agglo mit Farbe (`farbe`), Kantenbearbeitung je Ausführung (`fase`, `kante`), Köpfe RK/LK
-wahlweise nur einige cm ab Vorderkante (`kopf`), danach rechnen auch die lfm.
+werden vorher gemeldet. Agglo mit Farbe (`farbe`), Kantenbearbeitung je Ausführung (`kante`, immer „gefast und …“), Köpfe RK/LK
+wahlweise nur einige cm ab Vorderkante (`kopf`). Köpfe werden nicht zusammengerechnet.
 
 ### Fensterbänke aufmessen (seit 0.11.0)
 Neu › „Fensterbänke aufmessen“ (`js/fensterbank.js`, Daten in `note.fensterbank`): je Ausführung Innen/Außen, Material,
 Oberfläche, Stärke; darunter Bänke mit Raum, Stück, Länge, Breite und bearbeiteten Kanten VK/RK/LK (von vorne gesehen).
-Außen zusätzlich Wassernase unten, Kopf links, Kopf rechts. Maße in m oder cm (Umschalten rechnet um). Summen für Stück,
-lfm, m², Kanten und Wassernasen, Text und PDF mit Skizze. Neue Formulare werden in `FORMULARE` (`js/main.js`) eingetragen.
+Außen zusätzlich Wassernase unten, Kopf links, Kopf rechts. Maße immer in cm (alte Aufmaße in m werden umgerechnet). Summen für Stück,
+lfm, m², VK und Wassernase unten, Text und PDF mit Skizze. Neue Formulare werden in `FORMULARE` (`js/main.js`) eingetragen.
 
 ### Aufmaß und Rechnung (seit 0.10.0)
 Zusammenfassung je Raum mit Haken „in Rechnung übernommen“ (`r.uebernommen` merkt den übernommenen Wert; ändert sich das

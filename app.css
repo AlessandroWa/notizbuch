@@ -671,7 +671,7 @@ body.schreiben .rail { display: none; }
 .fb input:not(.ed-title) { height: 40px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-radius: 8px; outline: 0; }
 .fb input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .fb .am-c { min-height: 40px; }
-.fb-frei { width: 190px; }
+.fb-frei { flex: 1 1 100px; min-width: 0; max-width: 190px; }
 .fb-bank { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .fb-zeile { align-items: flex-end; }
 .fb-zeile.unten { margin: 10px 0 0 30px; gap: 10px 22px; }

@@ -23,32 +23,31 @@ const summe = async () => (await p.locator('.am-sum').innerText()).replace(/\s+/
 pruefe(!(await p.locator('[data-a=nase]').count()), 'Innen: keine Wassernase');
 await gr(0).locator('[data-a=wahl-material][data-v=Marmor]').click(); await gr(0).locator('[data-gf=material]').fill('Marmor Carrara');
 await gr(0).locator('[data-a=wahl-oberflaeche][data-v=poliert]').click(); await gr(0).locator('[data-a=wahl-staerke][data-v="2"]').click();
-await fuelle(bank(0, 0), 'Küche', '2', '1,255', '0,22');
+await fuelle(bank(0, 0), 'Küche', '2', '125,5', '22');
 await bank(0, 0).locator('[data-v=vk]').click(); await bank(0, 0).locator('[data-v=rk]').click();
-pruefe((await bank(0, 0).locator('.fb-info').innerText()) === '2,51 lfm · 0,552 m²', 'Küche: 2 x 1,255 x 0,22 = 2,51 lfm, 0,552 m²');
+pruefe((await bank(0, 0).locator('.fb-info').innerText()) === '2,51 lfm · 0,552 m²', 'Küche: 2 x 125,5 x 22 cm = 2,51 lfm, 0,552 m²');
 await p.press('.fb-bank [data-f=b]', 'Enter');
-pruefe(await gr(0).locator('.fb-bank').count() === 2 && await p.evaluate(() => document.activeElement.dataset.f) === 'raum' && await bank(0, 1).locator('[data-f=b]').inputValue() === '0,22' && await bank(0, 1).locator('.am-c.an').count() === 2, 'Enter nach der Breite: neue Bank mit gleicher Breite und gleichen Kanten');
-await fuelle(bank(0, 1), 'Bad', '1', '', '0,22');
+pruefe(await gr(0).locator('.fb-bank').count() === 2 && await p.evaluate(() => document.activeElement.dataset.f) === 'raum' && await bank(0, 1).locator('[data-f=b]').inputValue() === '22' && await bank(0, 1).locator('.am-c.an').count() === 2, 'Enter nach der Breite: neue Bank mit gleicher Breite und gleichen Kanten');
+await fuelle(bank(0, 1), 'Bad', '1', '', '22');
 pruefe((await bank(0, 1).locator('.fb-info').innerText()).includes('Länge fehlt') && (await summe()).includes('fehlt noch ein Maß'), 'Fehlendes Maß wird gemeldet');
-await bank(0, 1).locator('[data-f=l]').fill('0.90'); await bank(0, 1).locator('[data-v=rk]').click(); await bank(0, 1).locator('[data-v=lk]').click();
+await bank(0, 1).locator('[data-f=l]').fill('90.0'); await bank(0, 1).locator('[data-v=rk]').click(); await bank(0, 1).locator('[data-v=lk]').click();
 let s = await summe();
-pruefe(/INNEN · MARMOR CARRARA · POLIERT · 2 CM STARK/.test(s) && /Fensterbänke 3 Stk Länge gesamt 3,41 lfm Fläche 0,75 m² Kante VK 3,41 lfm Kante RK 0,44 lfm Kante LK 0,22 lfm/.test(s), 'Summe Innen: 3 Stk, 3,41 lfm, 0,75 m², Kanten VK 3,41 / RK 0,44 / LK 0,22');
+pruefe(/INNEN · MARMOR CARRARA · POLIERT · 2 CM STARK/.test(s) && /Fensterbänke 3 Stk Länge gesamt 3,41 lfm Fläche 0,75 m² Kante VK 3,41 lfm/.test(s) && !/Kante [RL]K/.test(s), 'Summe Innen: 3 Stk, 3,41 lfm, 0,75 m², VK 3,41, Köpfe nicht zusammengerechnet');
 
 // Außen
 await p.click('[data-a=gr-neu]');
 pruefe(await gr(1).locator('[data-a=ort][data-v=aussen].an').count() === 1 && await gr(1).locator('[data-a=nase]').count() === 3, 'Außen: Wassernase unten, Kopf links, Kopf rechts');
 await gr(1).locator('[data-a=wahl-material][data-v=Granit]').click(); await gr(1).locator('[data-a=wahl-oberflaeche][data-v=geflammt]').click(); await gr(1).locator('[data-gf=staerke]').fill('3,5');
-await fuelle(bank(1, 0), 'Wohnen Süd', '1', '2,00', '0,30');
+await fuelle(bank(1, 0), 'Wohnen Süd', '1', '200', '30');
 for (const v of ['vk', 'unten', 'links', 'rechts']) await bank(1, 0).locator(`[data-v=${v}]`).click();
 s = await summe();
-pruefe(/AUSSEN|AUßEN/.test(s) && /Wassernase unten 2,00 lfm Wassernase Kopf links 0,30 lfm Wassernase Kopf rechts 0,30 lfm/.test(s) && /GESAMT Fensterbänke 4 Stk Länge gesamt 5,41 lfm/.test(s), 'Summe Außen mit Wassernasen und Gesamt 4 Stk, 5,41 lfm');
+pruefe(/AUSSEN|AUßEN/.test(s) && /Wassernase unten 2,00 lfm/.test(s) && !/Wassernase Kopf/.test(s) && /GESAMT Fensterbänke 4 Stk Länge gesamt 5,41 lfm/.test(s), 'Summe Außen mit Wassernasen und Gesamt 4 Stk, 5,41 lfm');
 await gr(1).locator('[data-a=ort][data-v=innen]').click();
 pruefe(!(await summe()).includes('Wassernase') && !(await p.locator('[data-a=nase]').count()), 'Auf Innen gestellt: Wassernase zählt nicht');
 await gr(1).locator('[data-a=ort][data-v=aussen]').click();
 
 // Einheit
-await p.click('[data-a=einheit][data-v=cm]');
-pruefe(await bank(0, 0).locator('[data-f=l]').inputValue() === '125,5' && await bank(0, 0).locator('[data-f=b]').inputValue() === '22' && await summe() === s, 'Umschalten auf cm rechnet um (125,5 x 22), Summen bleiben gleich');
+pruefe(!(await p.locator('[data-a=einheit]').count()) && (await bank(0, 0).innerText()).includes('Länge (cm)'), 'Maße immer in cm');
 await bank(0, 1).locator('[data-f=l]').fill('0,90');
 pruefe((await bank(0, 1).locator('.fb-info').innerText()).includes('Maß prüfen'), 'Verwechselte Einheit wird gemeldet');
 await bank(0, 1).locator('[data-f=l]').fill('90');
@@ -63,16 +62,16 @@ await gr(2).locator('[data-a=ort][data-v=innen]').click();
 pruefe(!(await p.locator('[data-v=Quarzkomposit]').count()) && !(await gr(2).locator('[data-gf=farbe]').count()), 'Quarzkomposit raus, Farbfeld erst bei Agglo');
 await gr(2).locator('[data-a=wahl-material][data-v=Agglo]').click(); await gr(2).locator('[data-gf=farbe]').fill('Bianco Venato');
 await gr(2).locator('[data-a=wahl-oberflaeche][data-v=poliert]').click(); await gr(2).locator('[data-a=wahl-staerke][data-v="2"]').click();
-await gr(2).locator('[data-a=fase]').click(); await gr(2).locator('[data-a=wahl-kante][data-v=poliert]').click();
+await gr(2).locator('[data-a=wahl-kante][data-v=poliert]').click();
 await fuelle(bank(2, 0), 'Schlafen', '2', '150', '25');
 for (const v of ['vk', 'rk', 'lk']) await bank(2, 0).locator(`[data-v=${v}]`).click();
 await bank(2, 0).locator('[data-kopf=rk]').fill('3'); await bank(2, 0).locator('[data-kopf=lk]').fill('2,5');
 s = await summe();
-pruefe(/INNEN · AGGLO BIANCO VENATO · POLIERT · 2 CM STARK Fensterbänke 2 Stk Länge gesamt 3,00 lfm Fläche 0,75 m² Kante VK 3,00 lfm Kante RK 0,06 lfm Kante LK 0,05 lfm/.test(s), 'Agglo mit Farbe; Köpfe nur 3 / 2,5 cm: RK 0,06 lfm, LK 0,05 lfm');
+pruefe(/INNEN · AGGLO BIANCO VENATO · POLIERT · 2 CM STARK Fensterbänke 2 Stk Länge gesamt 3,00 lfm Fläche 0,75 m² Kante VK 3,00 lfm GESAMT/.test(s), 'Agglo mit Farbe, Köpfe nicht in der Summe');
 await bank(2, 0).locator('[data-kopf=rk]').fill('30');
 pruefe((await bank(2, 0).locator('.fb-info').innerText()).includes('RK prüfen'), 'cm am Kopf größer als die Breite: Hinweis');
 await bank(2, 0).locator('[data-kopf=rk]').fill('3');
-for (const n of [0, 1]) await gr(n).locator('[data-a=wahl-kante][data-v=poliert]').click();
+for (const n of [0, 1]) await gr(n).locator('[data-a=wahl-kante][data-v=feingeschliffen]').click();
 
 // PDF: Bestellung und Lieferschein
 const pdfHolen = async art => { await p.click('[data-a=export]'); await p.click(`.menue [data-k=${art}]`); };
@@ -103,12 +102,12 @@ const texte = await p.evaluate(async () => {
 });
 const geheim = /Geheim|99999|0123|Nachbarn/, be = texte.bestellung.t, li = texte.lieferschein.t;
 pruefe(!geheim.test(be) && be.includes('Familie Muster, Musterstadt') && be.includes('Steinwerk Beispiel') && be.includes('KW 5'), 'Bestellung: nur Name und Ort, keine Anschrift, kein Telefon, kein Ordner, kein Notiztitel');
-pruefe(be.includes('Agglo Bianco Venato') && be.includes('Kantenbearbeitung: gefast und poliert') && be.includes('VK, RK 3 cm, LK 2,5 cm') && !be.includes('…'), 'Bestellung: Material, Kanten und cm vollständig, nichts abgeschnitten');
+pruefe(be.includes('Agglo Bianco Venato') && be.includes('|Kantenbearbeitung|gefast und poliert|') && !/Kante [RL]K|Wassernase Kopf/.test(be) && be.includes('VK, RK 3 cm, LK 2,5 cm') && !be.includes('…'), 'Bestellung: Material, Kanten und cm vollständig, nichts abgeschnitten');
 pruefe(li.includes('Geheimweg 7, 99999 Musterstadt') && li.includes('0123 456789') && li.includes('Schlüssel beim Nachbarn') && li.includes('Unterschrift') && !li.includes('Steinwerk'), 'Lieferschein: volle Anschrift, Telefon, Hinweis, Unterschrift');
 pruefe(!/99999|0123|Nachbarn/.test(texte.allgemein.t + texte.text) && texte.text.includes('Bauvorhaben: Familie Muster, Musterstadt'), 'Allgemeines PDF und kopierter Text ohne Anschrift');
 if (process.env.SHOT_DIR) for (const art of ['bestellung', 'lieferschein']) texte[art].bild.forEach((b, i) => fs.writeFileSync(`${process.env.SHOT_DIR}/fb-${art}${i + 1}.png`, Buffer.from(b.split(',')[1], 'base64')));
 // Ältere Aufmaße ohne die neuen Felder
-pruefe(await p.evaluate(async () => { const { seiten, alsText } = await import('./js/fensterbank.js'); const alt = { version: 1, einheit: 'm', bemerkung: '', gruppen: [{ id: 'a', ort: 'innen', material: 'Quarzkomposit', oberflaeche: '', staerke: '2', baenke: [{ id: 'b', raum: 'Bad', stk: '1', l: '1', b: '0,2', kanten: { rk: true }, nase: {} }] }] }; return (await seiten('x', '', alt)).length === 1 && /Quarzkomposit[\s\S]*Kante RK: 0,20 lfm/.test(alsText('x', '', alt)); }), 'Älteres Aufmaß bleibt lesbar');
+pruefe(await p.evaluate(async () => { const { seiten, alsText } = await import('./js/fensterbank.js'); const alt = { version: 1, einheit: 'm', bemerkung: '', gruppen: [{ id: 'a', ort: 'innen', material: 'Quarzkomposit', oberflaeche: '', staerke: '2', baenke: [{ id: 'b', raum: 'Bad', stk: '1', l: '1', b: '0,2', kanten: { rk: true }, nase: {} }] }] }; return (await seiten('x', '', alt)).length === 1 && /Quarzkomposit[\s\S]*Kanten: gefast\n[\s\S]*1 Stk 100 cm x 20 cm \| Kanten: RK[\s\S]*Länge gesamt: 1,00 lfm/.test(alsText('x', '', alt)); }), 'Älteres Aufmaß in Metern wird richtig in cm umgerechnet');
 if (process.env.SHOT_DIR) {
   await p.screenshot({ path: process.env.SHOT_DIR + '/fb-oben.png' });
   await gr(2).evaluate(e => e.scrollIntoView()); await p.screenshot({ path: process.env.SHOT_DIR + '/fb-agglo.png' }); await p.locator('.am-main').evaluate(e => e.scrollTop = 1e5); await p.emulateMedia({ colorScheme: 'dark' }); await p.screenshot({ path: process.env.SHOT_DIR + '/fb-unten.png' }); await p.emulateMedia({ colorScheme: 'light' });
