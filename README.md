@@ -5,6 +5,12 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Fensterbänke aufmessen (seit 0.11.0)
+Neu › „Fensterbänke aufmessen“ (`js/fensterbank.js`, Daten in `note.fensterbank`): je Ausführung Innen/Außen, Material,
+Oberfläche, Stärke; darunter Bänke mit Raum, Stück, Länge, Breite und bearbeiteten Kanten VK/RK/LK (von vorne gesehen).
+Außen zusätzlich Wassernase unten, Kopf links, Kopf rechts. Maße in m oder cm (Umschalten rechnet um). Summen für Stück,
+lfm, m², Kanten und Wassernasen, Text und PDF mit Skizze. Neue Formulare werden in `FORMULARE` (`js/main.js`) eingetragen.
+
 ### Aufmaß und Rechnung (seit 0.10.0)
 Zusammenfassung je Raum mit Haken „in Rechnung übernommen“ (`r.uebernommen` merkt den übernommenen Wert; ändert sich das
 Maß, ist der Haken weg und der alte Rechnungswert steht dabei). Stand je Raum in der Raumliste. Nicht im PDF und Text.

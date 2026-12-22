@@ -659,3 +659,43 @@ body.schreiben .rail { display: none; }
 .am-opt-weg { margin: 0 auto 0 12px; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .am-opt-weg:hover { color: var(--danger); }
 .am-crow .am-dlg-tipp { margin: 0; }
+
+/* Fensterbänke aufmessen */
+.fb .am-body { grid-template-columns: 1fr 300px; }
+.fb-kopf, .fb-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fb-kopf { justify-content: space-between; margin-bottom: 12px; }
+.fb-kopf .am-tipp { margin: 0; }
+.fb-gr { padding: 14px; }
+.fb-lab { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.fb-wahl { margin-top: 12px; }
+.fb input:not(.ed-title) { height: 40px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-radius: 8px; outline: 0; }
+.fb input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.fb .am-c { min-height: 40px; }
+.fb-frei { width: 190px; }
+.fb-bank { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.fb-zeile { align-items: flex-end; }
+.fb-zeile.unten { margin: 10px 0 0 30px; gap: 10px 22px; }
+.fb-nr { width: 20px; line-height: 40px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fb-feld input { width: 100%; font-variant-numeric: tabular-nums; }
+.fb-feld.raum { flex: 1 1 180px; }
+.fb-feld.stk { width: 64px; }
+.fb-feld.mass { width: 120px; }
+.fb-feld.mass input { font-weight: 600; }
+.fb-zeile .am-weg { width: 36px; height: 40px; }
+.fb-bild { display: flex; align-items: center; gap: 12px; margin-left: auto; min-height: 48px; }
+.fb-skizze { width: 110px; height: 44px; flex: none; }
+.fb-skizze rect { fill: var(--surface-2); stroke: var(--input-border); }
+.fb-skizze .kante { stroke: var(--primary); stroke-width: 6; }
+.fb-skizze .nase { stroke: var(--warning); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.fb-info { min-width: 130px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fb .fehlt { color: var(--danger); font-size: 13px; }
+.fb-info .fehlt { display: block; }
+.fb .am-sum h4:not(:first-child) { margin-top: 22px; }
+@media (max-width: 600px) {
+  .fb-zeile.unten { margin-left: 0; }
+  .fb-feld.raum { flex-basis: calc(100% - 80px); order: -2; }
+  .fb-nr { order: -3; }
+  .fb-zeile .am-weg { order: -1; }
+  .fb-feld.mass { flex: 1; }
+  .fb-bild { margin-left: 0; }
+}

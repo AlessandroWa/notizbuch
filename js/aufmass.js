@@ -264,9 +264,9 @@ export function alsText(titel, ort, a) {
 }
 
 // ---------- Seiten zeichnen (PDF und Vorschaubild), A4 bei 200 dpi ----------
-const SB = 1654, SH = 2339, RAND = 130;
+export const SB = 1654, SH = 2339, RAND = 130;
 let logo = null;
-function ladeLogo() {
+export function ladeLogo() {
   if (logo) return logo;
   logo = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = new URL('../icons/logo-walz.svg', import.meta.url).href; });
   return logo;
@@ -344,12 +344,12 @@ export async function seiten(titel, ort, a, { breite = SB, nurErste = false } = 
   out.forEach((s, i) => { const x = s.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.font = '24px system-ui, sans-serif'; x.fillStyle = '#999'; x.textAlign = 'right'; x.fillText(`Seite ${i + 1} von ${out.length}`, SB - RAND, SH - 70); });
   return out;
 }
-function kuerze(ctx, t, max) {
+export function kuerze(ctx, t, max) {
   if (ctx.measureText(t).width <= max) return t;
   while (t.length > 3 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1);
   return t + '…';
 }
-function umbrechen(ctx, text, max, font) {
+export function umbrechen(ctx, text, max, font) {
   ctx.font = font;
   const out = [];
   for (const absatz of text.split('\n')) {
@@ -361,7 +361,7 @@ function umbrechen(ctx, text, max, font) {
 }
 
 // ---------- Ansicht ----------
-const ICON = {
+export const ICON = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   korb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   teilen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v7.5h14V12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',

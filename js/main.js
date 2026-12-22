@@ -7,6 +7,7 @@ import { VORLAGEN } from './vorlagen.js';
 import { pdfAusSeiten } from './pdfexport.js';
 import { makeThumb, seitenCanvas } from './vorschau.js';
 import { oeffneAufmass, neuesAufmass, seiten as aufmassSeiten } from './aufmass.js';
+import { oeffneFensterbank, neueFensterbaenke, seiten as fensterbankSeiten } from './fensterbank.js';
 import * as sync from './sync.js';
 import { ziehenEinrichten } from './ziehen.js';
 import { openEditor } from './editor.js';
@@ -478,10 +479,17 @@ async function zeichneEinstellungen() {
 // Ordnerpfad als Text ("Auftrag › BV Hochfelde")
 const ortVon = n => store.path(n.folderId).map(f => f.name).join(' › ');
 
+// Dokumente mit eigenem Formular statt Schreibfläche: Daten in n[art], Seiten für PDF und Vorschaubild
+const FORMULARE = {
+  aufmass: { name: 'Aufmaß Fliesen', titel: 'Aufmaß Fliesen', oeffne: oeffneAufmass, neu: neuesAufmass, seiten: aufmassSeiten },
+  fensterbank: { name: 'Fensterbänke aufmessen', titel: 'Fensterbänke', oeffne: oeffneFensterbank, neu: neueFensterbaenke, seiten: fensterbankSeiten },
+};
+const formularSeiten = (n, opt) => FORMULARE[n.art].seiten(n.title, ortVon(n), n[n.art] || FORMULARE[n.art].neu(), opt);
+
 // Vorschaubild einer Notiz (Aufmaß: erste PDF-Seite, sonst erste Seite)
 async function vorschauFuer(n) {
-  if (n.art === 'aufmass') {
-    const [c] = await aufmassSeiten(n.title, ortVon(n), n.aufmass || neuesAufmass(), { breite: 420, nurErste: true });
+  if (FORMULARE[n.art]) {
+    const [c] = await formularSeiten(n, { breite: 420, nurErste: true });
     return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
   }
   const [p] = await store.loadPages(n);
@@ -489,21 +497,21 @@ async function vorschauFuer(n) {
 }
 // Seiten einer Notiz für das PDF
 async function pdfQuellen(n) {
-  if (n.art === 'aufmass') return (await aufmassSeiten(n.title, ortVon(n), n.aufmass || neuesAufmass())).map(c => () => c);
+  if (FORMULARE[n.art]) return (await formularSeiten(n)).map(c => () => c);
   return (await store.loadPages(n)).map(p => () => seitenCanvas(p, 1654));
 }
 
-async function oeffneAufmassNotiz(n) {
+async function oeffneFormular(n) {
   const id = n.id;
   document.body.classList.add('schreiben');
   offeneNotiz = id;
   main.innerHTML = '';
-  editor = oeffneAufmass(main, {
+  editor = FORMULARE[n.art].oeffne(main, {
     note: n, ort: ortVon(n),
     ordnerName: store.folder(n.folderId)?.name || 'Zurück',
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
-    onChange: async a => { if (!store.note(id)) return; await store.updateNote(id, { aufmass: a }); vorschauNeu(id); },
+    onChange: async a => { if (!store.note(id)) return; await store.updateNote(id, { [n.art]: a }); vorschauNeu(id); },
     onExport: () => alsPdf(id),
     onDelete: () => loescheOffeneNotiz(id),
   });
@@ -513,7 +521,7 @@ const vorschauNeu = (() => { const uhren = new Map(); return id => { clearTimeou
 async function oeffneNotiz(id) {
   const n = store.note(id);
   if (!n) return geh('#/ordner/' + store.todoId(), true);
-  if (n.art === 'aufmass') return oeffneAufmassNotiz(n);
+  if (FORMULARE[n.art]) return oeffneFormular(n);
   const pages = await store.loadPages(n);
   if (route().art !== 'notiz' || route().wert !== id) return; // inzwischen weg-navigiert
   document.body.classList.add('schreiben');
@@ -876,7 +884,7 @@ function zielOrdner() {
 
 async function neuMenue(knopf) {
   const k = await ui.menue(knopf, [
-    { k: 'aufmass', t: 'Aufmaß Fliesen' }, '-',
+    ...Object.entries(FORMULARE).map(([k, f]) => ({ k, t: f.name })), '-',
     ...Object.entries(PAPIERE).map(([p, t]) => ({ k: 'notiz:' + p, t: `Neue Notiz · ${t}` })),
     ...Object.entries(VORLAGEN).map(([v, d]) => ({ k: 'vorlage:' + v, t: `Vorlage · ${d.name}` })),
     '-', { k: 'pdf', t: 'PDF oder Foto importieren …' },
@@ -885,9 +893,9 @@ async function neuMenue(knopf) {
   if (!k) return;
   if (k === 'pdf') { const ziel = zielOrdner(); return waehleDateien('.pdf,application/pdf,image/*', d => uebernehme(d, ziel, true)); }
   if (k === 'ordner') return neuerOrdner(route().art === 'ordner' ? aktuellerOrdner : null);
-  if (k === 'aufmass') {
+  if (FORMULARE[k]) {
     const n = await store.createNote(zielOrdner(), 'blanko');
-    await store.updateNote(n.id, { title: 'Aufmaß Fliesen ' + datum(Date.now()), art: 'aufmass', aufmass: neuesAufmass() });
+    await store.updateNote(n.id, { title: FORMULARE[k].titel + ' ' + datum(Date.now()), art: k, [k]: FORMULARE[k].neu() });
     return geh('#/notiz/' + n.id);
   }
   if (k.startsWith('vorlage:')) {
