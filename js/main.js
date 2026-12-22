@@ -717,14 +717,22 @@ async function uebernehme(dateien, zielOrdner, oeffnen = false) {
 }
 
 // Datei weitergeben: am iPad über "Teilen" (In Dateien sichern, AirDrop, Mail …), sonst herunterladen.
+let gibtGerade = false; // nie zwei Teilen-Fenster übereinander (z. B. nach doppeltem Tippen)
 async function gibDatei(datei, text) {
+  if (gibtGerade) return;
+  gibtGerade = true;
+  try { await gibDateiAus(datei, text); } finally { gibtGerade = false; }
+}
+async function gibDateiAus(datei, text) {
   const tablet = matchMedia('(pointer: coarse)').matches;
   if (tablet && navigator.canShare?.({ files: [datei] })) {
     // Teilen braucht ein frisches Antippen, deshalb erst bestätigen lassen.
     const mb = (datei.size / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     if (!await ui.bestaetige(`${text} (${mb} MB).`, 'Teilen …')) return;
-    try { await navigator.share({ files: [datei], title: datei.name }); return; }
-    catch (err) { if (err.name === 'AbortError') return; }
+    const start = Date.now();
+    try { await navigator.share({ files: [datei], title: datei.name }); return hinweis('Geteilt'); }
+    // Herunterladen nur, wenn das Teilen gar nicht erst aufging. Manche Apps melden nach dem Versenden einen Fehler.
+    catch (err) { if (err.name === 'AbortError' || Date.now() - start > 1000) return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(datei); a.download = datei.name;
