@@ -10,8 +10,11 @@ export const POS = {
   boden: { name: 'Geflieste Bodenfläche', kurz: 'Bodenfliesen', einheit: 'm²' },
   sockel: { name: 'Sockelleisten', kurz: 'Sockel', einheit: 'lfm' },
   dichtband: { name: 'Dichtband', kurz: 'Dichtband', einheit: 'lfm' },
-  gehrung: { name: 'Gehrungskanten', kurz: 'Gehrungskanten', einheit: 'lfm' },
+  gehrung: { name: 'Gehrung (Jolly)', kurz: 'Gehrung (Jolly)', einheit: 'lfm' },
   schiene: { name: 'Edelstahlschienen', kurz: 'Edelstahlschienen', einheit: 'lfm' },
+  silikon: { name: 'Silikonfuge', kurz: 'Silikonfuge', einheit: 'lfm', tipp: 'z. B. 2x2,50+1,80' },
+  // Fensterbänke: zählen nach Länge, eine mitgeschriebene Tiefe (1,20x0,25) wird nicht eingerechnet
+  fensterbank: { name: 'Fensterbänke', kurz: 'Fensterbänke', einheit: 'lfm', laenge: true, tipp: 'z. B. 1,20 Küche oder 3x1,20' },
   // Treppenhaus
   podest: { name: 'Zwischenpodest', kurz: 'Zwischenpodest', einheit: 'm²', tipp: 'z. B. 2,40x1,30' },
   flur: { name: 'Flure', kurz: 'Flure', einheit: 'm²', tipp: 'z. B. (4,10x1,20)' },
@@ -26,12 +29,18 @@ const TYPEN = {
   raum: { name: 'Raum', pos: ['boden', 'sockel'], stk: [] },
   wc: { name: 'Gäste-WC', pos: ['wand', 'boden', 'sockel', 'gehrung', 'schiene'], stk: ['bohrloecher'], voranstrich: true },
   treppe: { name: 'Treppenlauf', pos: ['tritt', 'setz', 'treppensockel', 'podest', 'sockel', 'profil'], stk: ['stufen'] },
+  fenster: { name: 'Fensterbänke', pos: ['fensterbank', 'gehrung'], stk: [] },
   bad: { name: 'Bad', pos: ['wand', 'boden', 'sockel', 'dichtband', 'gehrung', 'schiene'], stk: ['dichtecken', 'manschetten', 'bohrloecher'], voranstrich: true, abdichtung: true },
 };
-const SYMBOL = { raum: '▭', wc: '🚽', bad: '🛁', treppe: '⌸' };
+const SYMBOL = { raum: '▭', wc: '🚽', bad: '🛁', treppe: '⌸', fenster: '▬' };
 const GESCHOSSE = ['KG', 'EG', '1. OG', '2. OG', '3. OG', 'DG'];
 const NAMEN = ['Flur', 'Diele', 'Küche', 'Wohnen', 'Abstellraum', 'HWR', 'Balkon', 'Terrasse'];
 const MARKEN = { dusche: 'Dusche · Abdichtung', wanne: 'Wanne · Abdichtung', ablage: 'Ablage' };
+
+// Zuschaltbare Positionen (in jedem Raum möglich, aber nicht bei jedem Bauvorhaben gebraucht)
+const OPTIONAL = ['silikon'];
+const gefuellt = (r, k) => (r.zeilen?.[k] || []).some(z => z.t.trim());
+export const posVon = r => [...(TYPEN[r.typ] || TYPEN.bad).pos, ...OPTIONAL.filter(k => r.opt?.[k] || gefuellt(r, k))];
 
 const leereZeile = () => ({ id: uid(), t: '' });
 export function neuerRaum(name, typ = 'bad') {
@@ -42,10 +51,10 @@ export function neuerRaum(name, typ = 'bad') {
 export const neuesAufmass = () => ({ version: 1, raeume: [neuerRaum('Bad', 'bad')] });
 
 // ---------- Rechnen ----------
-// Liefert { wert, lfm (längste Seite, für Ablagen), bem (Bemerkung), fehler }
+// Liefert { wert, lfm (Stückzahl x längste Seite, für Ablagen), laenge (für Fensterbänke), bem (Bemerkung), fehler }
 export function rechne(text) {
   const roh = String(text || '').trim();
-  if (!roh) return { wert: 0, lfm: 0, bem: '', leer: true };
+  if (!roh) return { wert: 0, lfm: 0, laenge: 0, bem: '', leer: true };
   // Bemerkung: ab dem ersten Buchstaben, der kein Mal-Zeichen ist ("- 0,80x2,05 Tür")
   let ende = roh.length;
   for (let i = 0; i < roh.length; i++) {
@@ -59,10 +68,10 @@ export function rechne(text) {
     const m = /^\d+(?:[.,]\d*)?|^[.,]\d+/.exec(t.slice(i));
     if (!m) throw new Error('Zahl erwartet');
     i += m[0].length;
-    return { w: parseFloat(m[0].replace(',', '.')) };
+    return { w: parseFloat(m[0].replace(',', '.')), ganz: /^\d+$/.test(m[0]) };
   };
   const faktor = () => {
-    if (t[i] === '-') { i++; const f = faktor(); return { w: -f.w, f: f.f, s: f.s }; }
+    if (t[i] === '-') { i++; const f = faktor(); return { ...f, w: -f.w, minus: !f.minus }; }
     if (t[i] === '+') { i++; return faktor(); }
     if (t[i] === '(') { i++; const s = summe(); if (t[i] !== ')') throw new Error(') fehlt'); i++; return { w: s.w, s: s.terme }; }
     return zahl();
@@ -91,20 +100,41 @@ export function rechne(text) {
     const s = summe();
     if (i < t.length) throw new Error('unerwartet: ' + t[i]);
     if (!isFinite(s.w)) throw new Error('ungültig');
-    // längste Seite je Summand (für "Ablage": 1,20x0,20 → 1,20 lfm)
-    const lfm = s.terme.reduce((a, p) => a + (p.neg ? -1 : 1) * Math.max(...p.fs.map(f => Math.abs(f.w))), 0);
-    return { wert: rund(s.w), lfm: rund(lfm), bem };
-  } catch { return { wert: 0, lfm: 0, bem, fehler: true }; }
+    return { wert: rund(s.w), lfm: rund(summeVon(s.terme, seite)), laenge: rund(summeVon(s.terme, laenge)), bem };
+  } catch { return { wert: 0, lfm: 0, laenge: 0, bem, fehler: true }; }
 }
+// Länge je Summand, vorzeichenrichtig. Steckt die Fläche in einer Klammer, z. B. (1,20x0,20) oder
+// 2x(1,20x0,20+0,80x0,20), wird in der Klammer gemessen und mit dem Rest malgenommen.
+function summeVon(terme, messe) {
+  return terme.reduce((a, p) => {
+    const innen = p.fs.find(f => f.s?.some(q => q.fs.length > 1 || q.fs[0].s));
+    if (!innen) return a + Math.sign(p.w) * messe(p.fs);
+    const rest = p.fs.filter(f => f !== innen).reduce((m, f) => m * f.w, 1);
+    return a + (p.neg ? -1 : 1) * (innen.minus ? -1 : 1) * rest * summeVon(innen.s, messe);
+  }, 0);
+}
+// Ablage: zwei Maße bleiben Länge und Tiefe, weitere ganze Zahlen sind Stückzahlen (2x1,20x0,20 → 2 x 1,20)
+function seite(fs) {
+  const masse = [...fs]; let stueck = 1;
+  while (masse.length > 2) { const i = masse.findIndex(f => f.ganz); if (i < 0) break; stueck *= Math.abs(masse.splice(i, 1)[0].w); }
+  return stueck * Math.max(...masse.map(f => Math.abs(f.w)));
+}
+// Fensterbank: ganze Zahlen sind Stückzahlen, vom Rest zählt das längste Maß (3x1,20 → 3,60; 1,20x0,25 → 1,20)
+function laenge(fs) {
+  const masse = fs.filter(f => !f.ganz), stueck = fs.filter(f => f.ganz).reduce((m, f) => m * Math.abs(f.w), 1);
+  return masse.length ? stueck * Math.max(...masse.map(f => Math.abs(f.w))) : stueck;
+}
+// Ergebnis einer Zeile in der Einheit ihrer Position
+export function rechneZeile(k, t) { const e = rechne(t); return POS[k].laenge ? { ...e, wert: e.laenge } : e; }
 const rund = v => Math.round((v + Number.EPSILON) * 100) / 100;
 export const zahl = v => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const mitEinheit = (v, e) => e === 'Stk' ? `${v} Stk` : `${zahl(v)} ${e}`;
 
 export function raumWerte(r) {
   const typ = TYPEN[r.typ] || TYPEN.bad;
-  const summe = k => rund((r.zeilen[k] || []).reduce((a, z) => a + rechne(z.t).wert, 0));
+  const summe = k => rund((r.zeilen[k] || []).reduce((a, z) => a + rechneZeile(k, z.t).wert, 0));
   const w = {};
-  for (const k of typ.pos) w[k] = summe(k);
+  for (const k of posVon(r)) w[k] = summe(k);
   const wand = r.zeilen.wand || [];
   if (typ.pos.includes('wand')) w.ablage = rund(wand.filter(z => z.m === 'ablage').reduce((a, z) => a + rechne(z.t).lfm, 0));
   if (typ.voranstrich) {
@@ -139,29 +169,53 @@ export function zusammenfassung(r) {
     ['boden', 'Bodenfliesen', w.boden, 'm²'],
     ['sockel', 'Sockelleisten', w.sockel, 'lfm'],
     ['ablage', 'Ablagen', w.ablage, 'lfm'],
-    ['gehrung', 'Gehrungskanten', w.gehrung, 'lfm'],
+    ['fensterbank', 'Fensterbänke', w.fensterbank, 'lfm'],
+    ['gehrung', 'Gehrung (Jolly)', w.gehrung, 'lfm'],
     ['schiene', 'Edelstahlschienen', w.schiene, 'lfm'],
     ['profil', 'Stufen- / Kantenprofile', w.profil, 'lfm'],
+    ['silikon', 'Silikonfuge', w.silikon, 'lfm'],
     ['bohrloecher', r.psch ? 'Bohrlöcher (psch)' : 'Bohrlöcher', w.bohrloecher, 'Stk'],
   ].filter(([k]) => da(k) && (k !== 'voranstrich' || typ.voranstrich) && (k !== 'abdichtung' || typ.abdichtung));
 }
+
+// ---------- „In Rechnung übernommen“ ----------
+// Gemerkt wird der übernommene Wert (r.uebernommen[position]). Ändert sich das Maß danach, passt er nicht mehr:
+// der Haken ist weg und die Zeile zeigt, welcher Wert in der Rechnung steht.
+export function hakenVon(r, k, v) {
+  const alt = r.uebernommen?.[k];
+  return { an: alt != null && alt === v, alt: alt != null && alt !== v ? alt : null };
+}
+export function standVon(r) {
+  const zeilen = zusammenfassung(r).filter(([k, , v]) => v || r.uebernommen?.[k] != null);
+  return { alle: zeilen.length, fertig: zeilen.filter(([k, , v]) => hakenVon(r, k, v).an).length };
+}
+
 // ---------- Bereiche: Wohnungen (Mehrfamilienhaus), Treppenhaus, ohne – alles optional ----------
-// Raum: bereich 'whg' (mit whg + geschoss), 'treppe' (Treppenhaus) oder '' (ohne)
+// Raum: bereich 'whg' (mit whg + geschoss), 'treppe' (Treppenhaus), 'fenster' (Innenfensterbänke) oder '' (ohne)
 export const bereichVon = r => r.bereich ?? ((r.whg || '').trim() ? 'whg' : r.typ === 'treppe' ? 'treppe' : '');
-const whgKey = r => bereichVon(r) === 'whg' ? `W|${(r.whg || '').trim()}|${(r.geschoss || '').trim()}` : bereichVon(r) === 'treppe' ? 'T|' : 'O|';
+const whgKey = r => bereichVon(r) === 'whg' ? `W|${(r.whg || '').trim()}|${(r.geschoss || '').trim()}` : bereichVon(r) === 'treppe' ? 'T|' : bereichVon(r) === 'fenster' ? 'F|' : 'O|';
 export function whgName(r) {
   if (bereichVon(r) === 'treppe') return 'Treppenhaus';
+  if (bereichVon(r) === 'fenster') return 'Innenfensterbänke';
   if (bereichVon(r) !== 'whg') return '';
   const w = (r.whg || '').trim(), g = (r.geschoss || '').trim();
   return [w ? (/^\d+$/.test(w) ? 'Wohnung ' + w : w) : 'Wohnung', g].filter(Boolean).join(' · ');
 }
 export const mitWohnungen = a => a.raeume.some(r => bereichVon(r));
-// Räume nach Bereich gruppiert: Wohnungen (Reihenfolge des ersten Auftretens), Treppenhaus, ohne
+// Wohnungen nach Nummer (1, 2, 2a, 10 – auch in „WE 2a“), ohne Nummer danach nach Name, dann nach Geschoss
+const stelle = g => { const i = GESCHOSSE.indexOf((g || '').trim()); return i < 0 ? GESCHOSSE.length : i; };
+function vergleicheWhg(x, y) {
+  const a = x.raeume[0], b = y.raeume[0], nr = r => { const m = /\d+/.exec(r.whg || ''); return m ? +m[0] : Infinity; };
+  const na = nr(a), nb = nr(b);
+  if (na !== nb) return na < nb ? -1 : 1;
+  return (a.whg || '').localeCompare(b.whg || '', 'de', { numeric: true }) || stelle(a.geschoss) - stelle(b.geschoss) || (a.geschoss || '').localeCompare(b.geschoss || '', 'de', { numeric: true });
+}
+// Räume nach Bereich gruppiert, immer in dieser Reihenfolge: Wohnungen, Treppenhaus, Innenfensterbänke, ohne
 export function gruppen(a) {
   const m = new Map();
   for (const r of a.raeume) { const k = whgKey(r); if (!m.has(k)) m.set(k, { key: k, name: whgName(r), raeume: [], art: k[0] }); m.get(k).raeume.push(r); }
   const g = [...m.values()];
-  return [...g.filter(x => x.art === 'W'), ...g.filter(x => x.art === 'T'), ...g.filter(x => x.art === 'O')];
+  return [...g.filter(x => x.art === 'W').sort(vergleicheWhg), ...['T', 'F', 'O'].flatMap(art => g.filter(x => x.art === art))];
 }
 // Namensvorschlag aus Raumart, Bereich und Geschoss
 export function nameVorschlag(r) {
@@ -169,6 +223,7 @@ export function nameVorschlag(r) {
   if (r.typ === 'treppe') return 'Treppe' + (gs || bis ? ` ${gs || '…'} → ${bis || '…'}` : '');
   if (r.typ === 'bad') return 'Bad';
   if (r.typ === 'wc') return 'Gäste-WC';
+  if (r.typ === 'fenster') return 'Fensterbänke' + (gs ? ' ' + gs : '');
   return 'Flur' + (bereichVon(r) !== 'whg' && gs ? ' ' + gs : '');
 }
 
@@ -191,11 +246,11 @@ export function alsText(titel, ort, a) {
   if (mw) z.push('=== ' + (gr.name || 'Ohne Zuordnung') + ' ===', '');
   for (const r of gr.raeume) {
     z.push(r.name);
-    for (const k of TYPEN[r.typ].pos) {
+    for (const k of posVon(r)) {
       const zeilen = (r.zeilen[k] || []).filter(x => x.t.trim());
       if (!zeilen.length) continue;
       z.push(`  ${POS[k].name}: ${mitEinheit(raumWerte(r)[k], POS[k].einheit)}`);
-      for (const x of zeilen) { const e = rechne(x.t); z.push(`    ${x.t.trim()}${x.m ? ' [' + MARKEN[x.m] + (x.m === 'ablage' ? ' ' + zahl(e.lfm) + ' lfm' : '') + ']' : ''} = ${e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit)}`); }
+      for (const x of zeilen) { const e = rechneZeile(k, x.t); z.push(`    ${x.t.trim()}${x.m ? ' [' + MARKEN[x.m] + (x.m === 'ablage' ? ' ' + zahl(e.lfm) + ' lfm' : '') + ']' : ''} = ${e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit)}`); }
     }
     z.push('  Zusammenfassung:');
     for (const [, n, v, e] of zusammenfassung(r)) if (v) z.push(`    ${n}: ${mitEinheit(v, e)}`);
@@ -253,12 +308,12 @@ export async function seiten(titel, ort, a, { breite = SB, nurErste = false } = 
     for (const r of gr.raeume) {
       platz(200);
       zeile(r.name, '', { font: '600 40px system-ui, sans-serif', h: 66 });
-      for (const kk of TYPEN[r.typ].pos) {
+      for (const kk of posVon(r)) {
         const zs = (r.zeilen[kk] || []).filter(x => x.t.trim());
         if (!zs.length) continue;
         zeile(POS[kk].name, mitEinheit(raumWerte(r)[kk], POS[kk].einheit), { font: '600 30px system-ui, sans-serif' });
         for (const x of zs) {
-          const e = rechne(x.t);
+          const e = rechneZeile(kk, x.t);
           const marke = x.m ? `   [${MARKEN[x.m]}${x.m === 'ablage' ? ' ' + zahl(e.lfm) + ' lfm' : ''}]` : '';
           zeile(x.t.trim() + marke, e.fehler ? '?' : mitEinheit(e.wert, POS[kk].einheit), { mono: true, einzug: 30, farbe: e.wert < 0 ? '#b3261e' : '#333', h: 42 });
         }
@@ -316,7 +371,7 @@ const ICON = {
 export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, onChange, onExport, onDelete }) {
   const a = structuredClone(note.aufmass || neuesAufmass());
   for (const r of a.raeume) { r.zeilen ||= {}; for (const k of Object.keys(POS)) if (!r.zeilen[k]?.length) r.zeilen[k] = [leereZeile()]; r.stk ||= {}; r.fest ||= {}; r.sonstiges ??= ''; }
-  let aktiv = a.raeume[0]?.id, offenesFeld = null;
+  let aktiv = gruppen(a)[0]?.raeume[0]?.id, offenesFeld = null;
   const touch = matchMedia('(pointer: coarse)').matches;
 
   root.innerHTML = `<div class="am">
@@ -352,15 +407,16 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
   function zeichneRaeume() {
     const raumHtml = r => {
       const w = raumWerte(r);
-      const info = 'wand' in w ? `${zahl(w.wand)} m² Wand` : r.typ === 'treppe' ? `${w.stufen || 0} Stufen${w.podest ? ' · ' + zahl(w.podest) + ' m² Podest' : ''}` : `${zahl(w.boden)} m²`;
-      return `<div class="am-r${r.id === aktiv ? ' aktiv' : ''}" data-raum="${r.id}"><button class="am-r-name" data-a="raum"><span class="am-ic" aria-hidden="true">${SYMBOL[r.typ] || ''}</span><span>${esc(r.name)}<small>${TYPEN[r.typ]?.name} · ${info}</small></span></button><button class="am-r-mehr" data-a="raum-menue" aria-label="Aktionen für ${esc(r.name)}">${ICON.mehr}</button></div>`;
+      const info = 'wand' in w ? `${zahl(w.wand)} m² Wand` : r.typ === 'treppe' ? `${w.stufen || 0} Stufen${w.podest ? ' · ' + zahl(w.podest) + ' m² Podest' : ''}` : r.typ === 'fenster' ? `${zahl(w.fensterbank)} lfm` : `${zahl(w.boden)} m²`;
+      const st = standVon(r), stand = !st.alle ? '' : st.fertig === st.alle ? '<span class="am-stand fertig" title="Alles in die Rechnung übernommen">✓ fertig</span>' : `<span class="am-stand" title="${st.fertig} von ${st.alle} in die Rechnung übernommen">${st.fertig} / ${st.alle}</span>`;
+      return `<div class="am-r${r.id === aktiv ? ' aktiv' : ''}" data-raum="${r.id}"><button class="am-r-name" data-a="raum"><span class="am-ic" aria-hidden="true">${SYMBOL[r.typ] || ''}</span><span>${esc(r.name)}<small>${TYPEN[r.typ]?.name} · ${info}</small>${stand}</span></button><button class="am-r-mehr" data-a="raum-menue" aria-label="Aktionen für ${esc(r.name)}">${ICON.mehr}</button></div>`;
     };
     raeumeEl.innerHTML = '<h4>RÄUME</h4>' + (mitWohnungen(a)
-      ? gruppen(a).map(g => `<div class="am-we${g.art === 'T' ? ' treppe' : g.art === 'O' ? ' ohne' : ''}" data-whg="${esc(g.key)}"><span>${esc(g.name || 'Ohne Zuordnung')}</span>${g.art === 'W' ? `<button class="am-r-mehr" data-a="whg-menue" aria-label="Aktionen für ${esc(g.name)}">${ICON.mehr}</button>` : ''}</div>${g.raeume.map(raumHtml).join('')}`).join('')
+      ? gruppen(a).map(g => `<div class="am-we${g.art === 'T' ? ' treppe' : g.art === 'F' ? ' fenster' : g.art === 'O' ? ' ohne' : ''}" data-whg="${esc(g.key)}"><span>${esc(g.name || 'Ohne Zuordnung')}</span>${g.art === 'W' ? `<button class="am-r-mehr" data-a="whg-menue" aria-label="Aktionen für ${esc(g.name)}">${ICON.mehr}</button>` : ''}</div>${g.raeume.map(raumHtml).join('')}`).join('')
       : a.raeume.map(raumHtml).join('')) + '<button class="am-neu" data-a="raum-neu">+ Raum</button>';
   }
   const zeileHtml = (k, z) => {
-    const e = rechne(z.t);
+    const e = rechneZeile(k, z.t);
     const marke = POS[k].marken ? `<button class="am-marke${z.m ? ' an ' + z.m : ''}" data-a="marke" title="Markieren: Dusche, Wanne oder Ablage">${z.m ? esc(MARKEN[z.m]) + (z.m === 'ablage' ? ` <b>${zahl(e.lfm)} lfm</b>` : '') : 'markieren'}</button>` : '';
     return `<div class="am-z" data-z="${z.id}"><input class="am-f" value="${esc(z.t)}" ${touch ? 'inputmode="none"' : 'inputmode="decimal"'} autocomplete="off" spellcheck="false" placeholder="${POS[k].tipp || 'z. B. (1,45+3,23)x1,20'}" aria-label="${POS[k].name}">${marke}<span class="am-erg${e.fehler ? ' fehler' : ''}">${e.leer ? '' : e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit)}</span><button class="am-weg" data-a="zeile-weg" aria-label="Zeile entfernen">×</button></div>`;
   };
@@ -368,23 +424,33 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     const r = raum();
     const typ = TYPEN[r.typ];
     const w = raumWerte(r);
+    // Dichtecken und Manschetten stehen direkt unter dem Dichtband, die übrigen Zähler am Ende
+    const beimBand = typ.stk.filter(k => k === 'dichtecken' || k === 'manschetten');
+    const zaehler = ks => !ks.length ? '' : `<div class="am-pos am-stk">${ks.map(k => `<div class="am-zaehler" data-stk="${k}"><span>${STK[k]}</span><button data-a="minus" aria-label="weniger">−</button><b>${r.stk[k] || 0}</b><button data-a="plus" aria-label="mehr">+</button>${k === 'bohrloecher' ? `<label class="am-psch"><input type="checkbox" data-a="psch" ${r.psch ? 'checked' : ''}> psch</label>` : ''}</div>`).join('')}</div>`;
     const ber = bereichVon(r), gs = (r.geschoss || '').trim(), bis = (r.bis || '').trim();
-    const chips = [`${SYMBOL[r.typ] || ''} ${TYPEN[r.typ].name}`, ber === 'whg' ? whgName(r) : ber === 'treppe' ? 'Treppenhaus' : '',
+    const chips = [`${SYMBOL[r.typ] || ''} ${TYPEN[r.typ].name}`, whgName(r),
       ber === 'whg' ? '' : r.typ === 'treppe' ? (gs || bis ? `${gs || '…'} → ${bis || '…'}` : '') : gs].filter(Boolean);
     mainEl.innerHTML = `<div class="am-kopf"><button class="am-raumname" data-a="bearbeiten" title="Raum bearbeiten">${esc(r.name)} <span>✎</span></button>
       ${chips.map(c => `<button class="am-chip" data-a="bearbeiten">${esc(c)}</button>`).join('')}</div>
       <p class="am-tipp">Eingabe wie auf Papier: <code>(1,45+3,23+1,45)x1,20</code> · Abzug mit Minus: <code>-0,80x2,05 Tür</code></p>
-      ${typ.pos.map(k => `<div class="am-pos" data-pos="${k}"><div class="am-pos-kopf"><b>${POS[k].name}</b><em>${mitEinheit(w[k], POS[k].einheit)}</em></div>
+      ${posVon(r).map(k => `<div class="am-pos" data-pos="${k}"><div class="am-pos-kopf"><b>${POS[k].name}</b>${OPTIONAL.includes(k) ? `<button class="am-opt-weg" data-a="opt-weg" data-opt="${k}">entfernen</button>` : ''}<em>${mitEinheit(w[k], POS[k].einheit)}</em></div>
         ${r.zeilen[k].map(z => zeileHtml(k, z)).join('')}
-        <button class="am-plus" data-a="zeile-neu">+ Zeile</button></div>`).join('')}
-      ${typ.stk.length ? `<div class="am-pos am-stk">${typ.stk.map(k => `<div class="am-zaehler" data-stk="${k}"><span>${STK[k]}</span><button data-a="minus" aria-label="weniger">−</button><b>${r.stk[k] || 0}</b><button data-a="plus" aria-label="mehr">+</button>${k === 'bohrloecher' ? `<label class="am-psch"><input type="checkbox" data-a="psch" ${r.psch ? 'checked' : ''}> psch</label>` : ''}</div>`).join('')}</div>` : ''}
+        <button class="am-plus" data-a="zeile-neu">+ Zeile</button></div>${k === 'dichtband' ? zaehler(beimBand) : ''}`).join('')}
+      ${zaehler(typ.stk.filter(k => !beimBand.includes(k)))}
+      ${OPTIONAL.filter(k => !posVon(r).includes(k)).map(k => `<button class="am-opt" data-a="opt-an" data-opt="${k}">+ ${POS[k].name}</button>`).join('')}
       <div class="am-pos"><div class="am-pos-kopf"><b>Sonstiges</b></div><textarea class="am-sonst" rows="3" placeholder="z. B. bodengleiche Dusche mit Gefälleestrich, Duschmaß 1,40 x 1,00 m, Zusatzarbeiten …">${esc(r.sonstiges)}</textarea></div>`;
   }
   function zeichneSumme() {
     const r = raum();
     const gr = mitWohnungen(a) && bereichVon(r) ? gruppen(a).find(g => g.key === whgKey(r)) : null;
+    const st = standVon(r), voll = st.alle > 0 && st.fertig === st.alle;
     sumEl.innerHTML = `<h4>ZUSAMMENFASSUNG ${esc(r.name.toUpperCase())}${whgName(r) ? ' (' + esc(whgName(r).toUpperCase()) + ')' : ''}</h4>` +
-      zusammenfassung(r).map(([k, n, v, e, hinweis]) => `<div class="am-s${hinweis ? ' auto' : ''}" ${hinweis ? `data-a="fest" data-fest="${k}" role="button" tabindex="0" title="Wert von Hand festlegen"` : ''}><span>${n}</span><b>${v ? mitEinheit(v, e) : '–'}</b>${hinweis ? `<small>${hinweis}</small>` : ''}</div>`).join('') +
+      (st.alle ? `<div class="am-rechnung"><span>${st.fertig} von ${st.alle} in Rechnung</span><button data-a="haken-alle">${voll ? 'Haken entfernen' : 'alle abhaken'}</button><i style="--anteil:${Math.round(100 * st.fertig / st.alle)}%"></i></div>` : '') +
+      zusammenfassung(r).map(([k, n, v, e, hinweis]) => {
+        const h = hakenVon(r, k, v), zaehlt = v || h.alt != null;
+        const haken = zaehlt ? `<button class="am-haken" data-a="haken" data-k="${k}" role="checkbox" aria-checked="${h.an}" aria-label="${esc(n)} in Rechnung übernommen" title="In Rechnung übernommen"></button>` : '<i class="am-haken-leer"></i>';
+        return `<div class="am-s mit-haken${hinweis ? ' auto' : ''}${h.an ? ' erledigt' : ''}" ${hinweis ? `data-a="fest" data-fest="${k}" role="button" tabindex="0" title="Wert von Hand festlegen"` : ''}>${haken}<span>${n}</span><b>${v ? mitEinheit(v, e) : '–'}</b>${h.alt != null ? `<small class="am-alt">geändert, in Rechnung: ${mitEinheit(h.alt, e)}</small>` : ''}${hinweis ? `<small>${hinweis}</small>` : ''}</div>`;
+      }).join('') +
       (gr ? `<h4 class="am-ges am-we-sum">SUMME ${esc(gr.name.toUpperCase())}</h4>` + gesamt(a, gr.raeume).map(g => `<div class="am-s"><span>${g.name}</span><b>${mitEinheit(g.v, g.e)}</b></div>`).join('') : '') +
       (a.raeume.length > 1 ? `<h4 class="am-ges">${mitWohnungen(a) ? 'GESAMT HAUS' : 'GESAMT ALLE RÄUME'}</h4>` + (gesamt(a).map(g => `<div class="am-s"><span>${g.name}</span><b>${mitEinheit(g.v, g.e)}</b></div>`).join('') || '<p class="am-leer">noch nichts eingetragen</p>') : '');
   }
@@ -395,7 +461,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
       posEl.querySelector('.am-pos-kopf em').textContent = mitEinheit(w[k], POS[k].einheit);
       for (const zEl of posEl.querySelectorAll('[data-z]')) {
         const z = r.zeilen[k].find(x => x.id === zEl.dataset.z); if (!z) continue;
-        const e = rechne(z.t), erg = zEl.querySelector('.am-erg');
+        const e = rechneZeile(k, z.t), erg = zEl.querySelector('.am-erg');
         erg.textContent = e.leer ? '' : e.fehler ? '?' : mitEinheit(e.wert, POS[k].einheit);
         erg.classList.toggle('fehler', !!e.fehler);
         const m = zEl.querySelector('.am-marke b'); if (m) m.textContent = zahl(e.lfm) + ' lfm';
@@ -412,7 +478,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     const st = { typ: r.typ, bereich: bereichVon(r), whg: r.whg || '', geschoss: r.geschoss || '', bis: r.bis || '', name: r.name, nameFest: !!r.nameFest };
     if (neu || !st.name) st.nameFest = false;
     else if (!('nameFest' in r)) st.nameFest = st.name !== nameVorschlag({ ...r, bereich: st.bereich });
-    const wohnungen = [...new Map(a.raeume.filter(x => x !== r && bereichVon(x) === 'whg').map(x => [whgKey(x), { whg: x.whg || '', geschoss: x.geschoss || '', name: whgName(x) }])).values()];
+    const wohnungen = gruppen({ raeume: a.raeume.filter(x => x !== r) }).filter(g => g.art === 'W').map(g => ({ whg: g.raeume[0].whg || '', geschoss: g.raeume[0].geschoss || '', name: g.name }));
     const naechsteNr = () => { const n = wohnungen.map(w => +w.whg).filter(x => x > 0); return n.length ? String(Math.max(...n) + 1) : '1'; };
     let whgNeu = st.bereich === 'whg' && !wohnungen.some(w => w.whg === st.whg && w.geschoss === st.geschoss);
     return new Promise(res => {
@@ -428,8 +494,8 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
           <div class="am-lab">WAS WIRD AUFGEMESSEN?</div>
           <div class="am-crow">${Object.entries(TYPEN).map(([k, x]) => chip('typ', k, `${SYMBOL[k]} ${x.name}`, st.typ === k)).join('')}</div>
           <div class="am-lab">WO? (BEREICH)</div>
-          <div class="am-crow">${wohnungen.map(w => chip('whg', `${w.whg}|${w.geschoss}`, w.name, st.bereich === 'whg' && !whgNeu && w.whg === st.whg && w.geschoss === st.geschoss)).join('')}
-            ${chip('bereich', 'treppe', 'Treppenhaus', st.bereich === 'treppe')}${chip('bereich', 'neu', '+ neue Wohnung', st.bereich === 'whg' && whgNeu)}${chip('bereich', '', 'ohne', !st.bereich)}</div>
+          <div class="am-crow">${st.typ === 'fenster' ? chip('bereich', 'fenster', 'Innenfensterbänke', true) + '<span class="am-dlg-tipp">Alle Fensterbänke außerhalb von Bad und WC zusammen</span>' : wohnungen.map(w => chip('whg', `${w.whg}|${w.geschoss}`, w.name, st.bereich === 'whg' && !whgNeu && w.whg === st.whg && w.geschoss === st.geschoss)).join('')
+            + chip('bereich', 'treppe', 'Treppenhaus', st.bereich === 'treppe') + chip('bereich', 'neu', '+ neue Wohnung', st.bereich === 'whg' && whgNeu) + chip('bereich', '', 'ohne', !st.bereich)}</div>
           ${st.bereich === 'whg' && whgNeu ? `<div class="am-lab">WOHNUNG: NUMMER</div><input class="am-dlg-whg" value="${esc(st.whg)}" placeholder="z. B. 3 oder WE 3" maxlength="20">` : ''}
           ${st.bereich === 'whg' && !whgNeu ? '' : t
             ? `<div class="am-lab">TREPPENLAUF VON</div>${geschossZeile('gs', st.geschoss)}<div class="am-lab">BIS</div>${geschossZeile('bis', st.bis)}`
@@ -448,7 +514,11 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
         if (e.target.closest('[data-x=abbrechen]')) return zu(false);
         const c = e.target.closest('[data-dt]'); if (!c) return;
         const v = c.dataset.v;
-        if (c.dataset.dt === 'typ') { if (v === 'treppe' && st.typ !== 'treppe') { if (st.bereich === 'whg') st.geschoss = ''; st.bereich = 'treppe'; whgNeu = false; } st.typ = v; }
+        if (c.dataset.dt === 'typ') { if (v === 'treppe' && st.typ !== 'treppe') { if (st.bereich === 'whg') st.geschoss = ''; st.bereich = 'treppe'; whgNeu = false; }
+          if (v === 'fenster' && st.bereich !== 'fenster') { if (st.bereich === 'whg') st.geschoss = ''; st.bereich = 'fenster'; whgNeu = false; } // immer gesammelt als eigenes Aufmaß
+          if (v !== 'fenster' && st.bereich === 'fenster') st.bereich = '';
+          st.typ = v;
+        }
         if (c.dataset.dt === 'whg') { const [w, g] = v.split('|'); st.bereich = 'whg'; whgNeu = false; st.whg = w; st.geschoss = g; }
         if (c.dataset.dt === 'bereich') {
           if (v === 'neu') { st.bereich = 'whg'; whgNeu = true; st.whg = naechsteNr(); st.geschoss = ''; }
@@ -517,10 +587,30 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
     if (a2 === 'raum-neu') {
       const jetzt = raum();
       const nr = neuerRaum('', 'raum');
-      if (jetzt) { nr.bereich = bereichVon(jetzt); nr.whg = jetzt.whg || ''; nr.geschoss = nr.bereich === 'whg' ? jetzt.geschoss || '' : ''; }
+      if (jetzt && bereichVon(jetzt) !== 'fenster') { nr.bereich = bereichVon(jetzt); nr.whg = jetzt.whg || ''; nr.geschoss = nr.bereich === 'whg' ? jetzt.geschoss || '' : ''; }
       if (!await raumDialog(nr, true)) return;
       const letzter = a.raeume.map(x => whgKey(x)).lastIndexOf(whgKey(nr));
       a.raeume.splice(letzter >= 0 ? letzter + 1 : a.raeume.length, 0, nr); aktiv = nr.id; alles(); speichern(); return;
+    }
+    if (a2 === 'haken' || a2 === 'haken-alle') {
+      r.uebernommen ||= {};
+      const st = standVon(r), voll = st.fertig === st.alle;
+      for (const [k, , v] of zusammenfassung(r)) {
+        if (a2 === 'haken' && k !== b.dataset.k) continue;
+        const aus = a2 === 'haken' ? hakenVon(r, k, v).an : voll;
+        if (aus || !v) delete r.uebernommen[k]; else r.uebernommen[k] = v;
+      }
+      zeichneSumme(); zeichneRaeume(); speichern(); return;
+    }
+    if (a2 === 'opt-an') {
+      const k = b.dataset.opt; (r.opt ||= {})[k] = true;
+      alles(); speichern(); fokus(r.zeilen[k][0].id); return;
+    }
+    if (a2 === 'opt-weg') {
+      const k = b.dataset.opt;
+      if (gefuellt(r, k) && !await ui.bestaetige(`„${POS[k].name}“ mit den eingetragenen Maßen aus diesem Raum entfernen?`, 'Entfernen', true)) return;
+      delete r.opt?.[k]; delete r.uebernommen?.[k]; r.zeilen[k] = [leereZeile()];
+      alles(); speichern(); return;
     }
     if (a2 === 'bearbeiten') { if (await raumDialog(r, false)) { alles(); speichern(); } return; }
     if (a2 === 'whg-menue') {
@@ -533,7 +623,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
       const geschoss = gs.trim() === '–' ? '' : gs.trim();
       if (k === 'aendern') for (const x of liste) { x.bereich = 'whg'; x.whg = nr.trim(); x.geschoss = geschoss; }
       if (k === 'kopie') {
-        const kopien = liste.map(x => { const c = structuredClone(x); c.id = uid(); c.bereich = 'whg'; c.whg = nr.trim(); c.geschoss = geschoss; for (const l of Object.values(c.zeilen)) for (const z of l) z.id = uid(); return c; });
+        const kopien = liste.map(x => { const c = structuredClone(x); c.id = uid(); c.bereich = 'whg'; c.whg = nr.trim(); c.geschoss = geschoss; delete c.uebernommen; for (const l of Object.values(c.zeilen)) for (const z of l) z.id = uid(); return c; });
         const ende = a.raeume.map(x => whgKey(x)).lastIndexOf(key);
         a.raeume.splice(ende + 1, 0, ...kopien); aktiv = kopien[0].id;
       }
@@ -543,8 +633,11 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
       const id = b.closest('[data-raum]').dataset.raum, rr = a.raeume.find(x => x.id === id);
       const k = await ui.menue(b, [{ k: 'name', t: 'Bearbeiten (Name, Art, Bereich, Geschoss)' }, { k: 'kopie', t: 'Duplizieren' }, { k: 'hoch', t: 'Nach oben' }, '-', { k: 'weg', t: 'Raum löschen', gefahr: true }]);
       if (k === 'name' && !await raumDialog(rr, false)) return;
-      if (k === 'kopie') { const c = structuredClone(rr); c.id = uid(); c.name = rr.name + ' (Kopie)'; for (const l of Object.values(c.zeilen)) for (const z of l) z.id = uid(); a.raeume.splice(a.raeume.indexOf(rr) + 1, 0, c); aktiv = c.id; }
-      if (k === 'hoch') { const i = a.raeume.indexOf(rr); if (i > 0) { a.raeume.splice(i, 1); a.raeume.splice(i - 1, 0, rr); } }
+      if (k === 'kopie') { const c = structuredClone(rr); c.id = uid(); c.name = rr.name + ' (Kopie)'; delete c.uebernommen; for (const l of Object.values(c.zeilen)) for (const z of l) z.id = uid(); a.raeume.splice(a.raeume.indexOf(rr) + 1, 0, c); aktiv = c.id; }
+      if (k === 'hoch') { // innerhalb des Bereichs, die Bereiche selbst sind immer sortiert
+        const i = a.raeume.indexOf(rr), vor = a.raeume.slice(0, i).map(whgKey).lastIndexOf(whgKey(rr));
+        if (vor >= 0) { a.raeume.splice(i, 1); a.raeume.splice(vor, 0, rr); }
+      }
       if (k === 'weg') {
         if (a.raeume.length === 1) return ui.meldung('Der letzte Raum kann nicht gelöscht werden.');
         if (!await ui.bestaetige(`Raum „${rr.name}“ mit allen Maßen löschen?`, 'Löschen', true)) return;
@@ -585,7 +678,7 @@ export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, on
         const t = await ui.frage(`${k === 'voranstrich' ? 'Voranstrich' : 'Abdichtung'} in m²`, zahl(w[k]), 'Übernehmen');
         if (t) { const e = rechne(t); if (e.fehler) return ui.meldung('Das ist keine gültige Zahl.'); r.fest[k] = e.wert; }
       }
-      zeichneSumme(); speichern(); return;
+      zeichneSumme(); zeichneRaeume(); speichern(); return;
     }
   });
   sumEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-fest]')) { e.preventDefault(); e.target.click(); } });

@@ -8,6 +8,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 let fehler = 0;
 const pruefe = (ok, text) => { console.log((ok ? 'OK   ' : 'FEHLER ') + text); if (!ok) fehler++; };
 const SHOT = process.env.SHOT_DIR;
+fs.mkdirSync('/tmp/nbk', { recursive: true });
 const server = starteServer();
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });

@@ -637,3 +637,25 @@ body.schreiben .rail { display: none; }
 .rail-p { font-size: 10px; letter-spacing: -.01em; }
 @media (max-width: 760px) { .side { box-shadow: none; } body.side-offen .side { box-shadow: 0 0 40px rgba(16,24,32,.35); } }
 .ed-bar .dot { box-shadow: 0 0 0 1.5px var(--input-border); }
+
+/* Aufmaß: „in Rechnung übernommen“, zuschaltbare Positionen */
+.am-s.mit-haken { grid-template-columns: 24px 1fr auto; align-items: center; }
+.am-s.mit-haken small { grid-column: 2 / -1; }
+.am-haken { width: 36px; height: 36px; margin: -8px 0 -8px -8px; display: grid; place-items: center; border-radius: 8px; }
+.am-haken::before { content: ''; width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--input-border); background: var(--surface); }
+.am-haken:hover::before { border-color: var(--primary); }
+.am-haken[aria-checked=true]::before { border-color: var(--primary); background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.am-s.erledigt span, .am-s.erledigt b { color: var(--muted); }
+.am-s.erledigt b { text-decoration: line-through; }
+.am-s small.am-alt { color: var(--warning); font-weight: 600; }
+.am-rechnung { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
+.am-rechnung button { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; min-height: 36px; }
+.am-rechnung i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--primary) var(--anteil), var(--surface-2) var(--anteil)); }
+.am-stand { display: inline-block; margin-top: 3px; white-space: nowrap; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: var(--surface-2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.am-stand.fertig { background: var(--success-soft); color: var(--success); }
+.am-we.fenster { color: var(--text); }
+.am-opt { display: block; width: 100%; min-height: 40px; margin-bottom: 12px; border: 1px dashed var(--input-border); border-radius: 12px; color: var(--primary); font-weight: 600; }
+.am-opt:hover { background: var(--primary-soft); }
+.am-opt-weg { margin: 0 auto 0 12px; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.am-opt-weg:hover { color: var(--danger); }
+.am-crow .am-dlg-tipp { margin: 0; }

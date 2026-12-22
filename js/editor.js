@@ -957,23 +957,33 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     schwung = requestAnimationFrame(lauf);
   }
 
-  const finger = new Map(); // pointerId -> {x, y}
+  // Nur Finger, die sich gemeinsam bewegen, zoomen. Ein Finger, der schon länger still liegt (Daumen beim Halten
+  // des iPads), zählt nicht mit – sonst würde Wischen als Zwei-Finger-Zoom erkannt.
+  const finger = new Map(); // pointerId -> {x, y, t (letzte Bewegung), ruht}
+  const RUHT_NACH = 400, WECKT_AB = 14, ZOOM_AB = 24; // ms, px, px
+  const aktiveFinger = () => [...finger.values()].filter(f => !f.ruht);
   let pinch = null;
   function viewXY(x, y) { const r = view.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; }
   function pinchStart() {
-    const [a, b] = [...finger.values()];
+    const [a, b] = aktiveFinger();
     if (cur) { if (cur.finger) abbrechen(); else return; }
     pan = null; stoppeSchwung();
     const m = viewXY((a.x + b.x) / 2, (a.y + b.y) / 2);
-    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: m, m, z0: zoom, f: 1, anker: ankerBei(m.x, m.y), ox: offX, oy: offY, t0: performance.now(), weg: 0 };
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    pinch = { a, b, d0: d, m0: m, m, z0: zoom, f: 1, anker: ankerBei(m.x, m.y), ox: offX, oy: offY, t0: performance.now(), weg: 0 };
     liveLeeren(true); ctxBar.hidden = true;
   }
   function pinchMove() {
-    const [a, b] = [...finger.values()];
-    const m = viewXY((a.x + b.x) / 2, (a.y + b.y) / 2);
-    const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0));
+    const { a, b } = pinch;
+    const m = viewXY((a.x + b.x) / 2, (a.y + b.y) / 2), d = Math.hypot(a.x - b.x, a.y - b.y);
+    // Mit zwei Fingern wischen verschiebt nur: kleine Änderungen des Abstands zoomen nicht. Der Totbereich läuft
+    // weich aus (ab 3 x ZOOM_AB folgt der Zoom genau den Fingern), damit nichts springt.
+    const delta = d - pinch.d0, weg = Math.abs(delta);
+    const tot = Math.max(0, ZOOM_AB - Math.max(0, weg - ZOOM_AB) / 2);
+    const dz = pinch.d0 + Math.sign(delta) * Math.max(0, weg - tot);
+    const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.z0 * dz / pinch.d0));
     pinch.f = z / pinch.z0; pinch.m = m;
-    pinch.weg = Math.max(pinch.weg, Math.hypot(m.x - pinch.m0.x, m.y - pinch.m0.y), Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - pinch.d0));
+    pinch.weg = Math.max(pinch.weg, Math.hypot(m.x - pinch.m0.x, m.y - pinch.m0.y), weg);
     const tx = m.x - (pinch.m0.x - pinch.ox) * pinch.f, ty = m.y - (pinch.m0.y - pinch.oy) * pinch.f;
     stack.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${pinch.f})`;
   }
@@ -1009,9 +1019,15 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     if (aufKnopf(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.pointerType === 'touch') {
-      finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (finger.size === 2) { pinchStart(); return; }
-      if (finger.size > 2 || pinch) return;
+      // Erster Finger auf dem Bildschirm: übrig gebliebene Einträge sind Finger, deren Loslassen nie gemeldet wurde
+      if (e.isPrimary && finger.size) { finger.clear(); if (pinch) pinchEnde(); pan = null; }
+      const t = performance.now();
+      if (!pinch) for (const [id, f] of finger) if (!f.ruht && t - f.t > RUHT_NACH) { f.ruht = true; if (pan?.id === id) pan = null; }
+      finger.set(e.pointerId, { x: e.clientX, y: e.clientY, t, ruht: false });
+      if (pinch) return;
+      const n = aktiveFinger().length;
+      if (n === 2) { pinchStart(); return; }
+      if (n > 2) return;
     }
     if (cur) return;
     if (W.tool === 'auswahl') { if (!pan) auswahlStart(e); return; }
@@ -1023,8 +1039,15 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   };
   const onMove = e => {
     if (e.pointerType === 'touch' && finger.has(e.pointerId)) {
-      finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const f = finger.get(e.pointerId);
+      if (f.ruht) { // erst eine deutliche Bewegung macht den ruhenden Finger wieder zum Zoom-Finger
+        if (Math.hypot(e.clientX - f.x, e.clientY - f.y) < WECKT_AB) return;
+        f.ruht = false;
+      }
+      if (f.x !== e.clientX || f.y !== e.clientY) f.t = performance.now();
+      f.x = e.clientX; f.y = e.clientY;
       if (pinch) { e.preventDefault(); pinchMove(); return; }
+      if (pan && pan.id !== e.pointerId && aktiveFinger().length === 2) { pinchStart(); return; }
     }
     if (pan && e.pointerId === pan.id) { e.preventDefault(); panMove(e); return; }
     if (!cur || e.pointerId !== curId) return;
@@ -1035,8 +1058,9 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   };
   const onUp = e => {
     if (e.pointerType === 'touch') {
+      const f = finger.get(e.pointerId);
       finger.delete(e.pointerId);
-      if (pinch) { if (finger.size < 2) pinchEnde(); return; }
+      if (pinch) { if (f === pinch.a || f === pinch.b) pinchEnde(); return; }
     }
     if (pan && e.pointerId === pan.id) { panEnde(); return; }
     if (!cur || e.pointerId !== curId) return;

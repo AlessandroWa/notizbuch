@@ -71,7 +71,7 @@ pruefe(await sum('Voranstrich') === '18,26 m²', 'zurück auf automatisch');
 // 3. Räume: Dialog „Raum bearbeiten“ / „Neuer Raum“
 const dlgOk = async () => { await page.click('.am-dlg .primaer'); await page.waitForTimeout(150); };
 await page.click('.am-raumname');
-pruefe(await page.locator('.am-dlg [data-dt=typ]').allInnerTexts().then(t => t.map(x => x.replace(/^\S+\s/, '')).join('|') === 'Raum|Gäste-WC|Treppenlauf|Bad'), 'Dialog: Raumarten Raum, Gäste-WC, Treppenlauf, Bad');
+pruefe(await page.locator('.am-dlg [data-dt=typ]').allInnerTexts().then(t => t.map(x => x.replace(/^\S+\s/, '')).join('|') === 'Raum|Gäste-WC|Treppenlauf|Fensterbänke|Bad'), 'Dialog: Raumarten Raum, Gäste-WC, Treppenlauf, Fensterbänke, Bad');
 await page.fill('.am-dlg-name', 'Bad OG'); await dlgOk();
 pruefe(await page.locator('.am-r.aktiv .am-r-name').innerText().then(t => t.includes('Bad OG')), 'Raum umbenannt');
 await page.click('[data-a=raum-neu]');

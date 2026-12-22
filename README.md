@@ -5,6 +5,15 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Aufmaß und Rechnung (seit 0.10.0)
+Zusammenfassung je Raum mit Haken „in Rechnung übernommen“ (`r.uebernommen` merkt den übernommenen Wert; ändert sich das
+Maß, ist der Haken weg und der alte Rechnungswert steht dabei). Stand je Raum in der Raumliste. Nicht im PDF und Text.
+Ablagen: lfm = Stückzahl x längeres Maß, auch in Klammern (`2x1,20x0,20`, `(1,20x0,20)`), Abzug mit Minus.
+Raumart „Fensterbänke“ im eigenen Bereich „Innenfensterbänke“: lfm = Stückzahl x Länge, eine Tiefe zählt nicht mit.
+Silikonfuge in jedem Raum zuschaltbar (`r.opt`). Bereiche immer sortiert: Wohnungen nach Nummer, Treppenhaus,
+Innenfensterbänke, ohne Zuordnung.
+Editor: ein ruhender Finger (Daumen beim Halten) zählt nicht mehr als Zoom-Finger, Wischen mit zwei Fingern verschiebt nur.
+
 ### Design NEO (seit 0.9.0)
 WALZ-Farbkonzept NEO (J11) wie die anderen Programme: schieferblaue Leiste links (84 px, Logo, Ordner, Suche, Papierkorb,
 Abgleich, Einstellungen), weiße Ordnerliste, weiße Karten auf hellem Grau, Grün als einziger Akzent, Schrift IBM Plex Sans
