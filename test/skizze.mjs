@@ -66,6 +66,7 @@ await page.fill('.dlg input[name=b]', '160');
 await page.fill('.dlg input[name=l]', '90');
 await page.click('.dlg .primaer'); await warte();
 let rinne = (await objekte()).find(x => x.art === 'rinne');
+for (let i = 0; i < 20 && Math.round(rinne.w / (10 / 20 * 1000 / 210)) !== 160; i++) { await page.waitForTimeout(100); rinne = (await objekte()).find(x => x.art === 'rinne'); } // Speichern dauert unter Last länger
 pruefe(Math.round(rinne.w / (10 / 20 * 1000 / 210)) === 160 && Math.round(rinne.h / (10 / 20 * 1000 / 210)) === 90, 'Dusche mit Rinne auf 160 × 90 cm geändert');
 await page.click('.ed-ctx [data-k=dup]'); await warte();
 pruefe((await objekte()).filter(x => x.art === 'rinne').length === 2, 'Dupliziert');

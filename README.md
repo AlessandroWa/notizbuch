@@ -5,6 +5,15 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Messen mit dem Laser und Maß bis Mauerwerk (seit 0.13.0)
+`js/messen.js`: Knopf „Messen“ an jeder Position im Aufmaß Fliesen. Der Laser muss Maße als Bluetooth-Tastatur in Metern senden (mit
+oder ohne Enter, Komma oder Punkt); Maße werden auf cm gerundet. Heraus kommt eine normale Zeile wie `(1,45+3,23)x1,20`.
+Abrechnung je Aufmaß (`aufmass.vob`): Vorgabe ist die gemessene Fläche. Mit „VOB vereinbart“ (DIN 18352) kommt je Wandseite der
+Aufbau dazu, der beim Messen auf der Wand war (`r.wandArt`: Fliese auf Putz, Fliese auf Trockenbau, nur Putz, Rohbau). Wandseiten je
+Zeile in `z.ws`; gilt für Wand (nur Länge), Boden, Flure, Podeste, nicht für Höhe, Sockel, Voranstrich und Abdichtung. Text und PDF
+zeigen Maß und Zuschlag getrennt. Hinweise bei Aussparungen bis 0,1 m² und Sockel-Unterbrechungen bis 1 m, kein automatisches Streichen.
+Der Wortlaut der aktuellen Norm wurde nicht im Original geprüft.
+
 ### Animation (seit 0.12.0)
 `js/laeufer.js`: kleine Figuren laufen alle 3 Minuten unten durch die Übersicht, nie in einer offenen Notiz. Auswahl unter
 Einstellungen › Animation (eine Figur, „Abwechselnd“ oder „Aus“), je Gerät in `nb.animation`. Weihnachtsfiguren kommen bei

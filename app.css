@@ -756,3 +756,48 @@ body.schreiben .laeufer { display: none; }
 .lf-wolke { opacity: 0; transform-box: fill-box; transform-origin: center; animation: lf-wolke 2.4s ease-out infinite; }
 @keyframes lf-ruettel { from { transform: translate(-.8px, .6px); } to { transform: translate(.8px, -.6px); } }
 @keyframes lf-wolke { 0% { opacity: 0; transform: scale(.25); } 15% { opacity: .9; } 55% { opacity: .75; } 100% { opacity: 0; transform: translate(170px, -38px) scale(2); } }
+
+/* ---------- Aufmaß: Messen (Laser) und Maß bis Mauerwerk ---------- */
+.am-z { flex-wrap: wrap; }
+.am-vob { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; padding: 0 8px 6px; font-size: 13px; color: var(--muted); }
+.am-vob:empty { display: none; }
+.am-vob button { padding: 4px 10px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; }
+.am-vob b { color: var(--primary); font-variant-numeric: tabular-nums; }
+.am-vob-tipp { color: var(--warning); }
+.am-messen { margin-left: 8px; }
+.am-dicken { display: flex; gap: 12px; flex-wrap: wrap; }
+.am-dicken label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.dlg .am-dicken input { width: 96px; }
+.am-ws { margin: 12px 0; }
+.am-ws span { min-width: 150px; }
+.ms-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; margin: 6px 0; }
+.ms-reihe i { width: 64px; font-style: normal; color: var(--muted); }
+.ms-mass { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 4px 0 12px; border: 1.5px solid var(--input-border); border-radius: 10px; font-variant-numeric: tabular-nums; font-size: 17px; }
+.ms-mass > button { min-width: 32px; min-height: 36px; color: var(--muted); font-size: 18px; }
+.ms-mass .ms-wand { font-size: 13px; padding: 0 9px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; min-height: 30px; }
+.ms-mass.leer { border-style: dashed; border-color: var(--primary); color: var(--primary); padding-right: 12px; font-size: 15px; }
+.ms-spaeter { color: var(--muted); font-size: 14px; }
+.ms-st { width: 38px; height: 38px; border-radius: 50%; background: var(--surface-2); font-size: 20px; }
+.ms-stk { min-width: 24px; text-align: center; font-size: 18px; }
+.ms-ergebnis { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.ms-ergebnis code, .ms-ergebnis span { overflow-wrap: anywhere; font: 15px ui-monospace, Menlo, Consolas, monospace; }
+.ms-ergebnis b { color: var(--primary); font-variant-numeric: tabular-nums; }
+.ms-eingabe { display: flex; align-items: center; gap: 8px; }
+.ms-eingabe span { width: 64px; color: var(--muted); }
+.dlg .ms-eingabe input { flex: 1; width: auto; font-size: 22px !important; font-variant-numeric: tabular-nums; }
+.ms-hinweis { min-height: 20px; margin: 6px 0; font-size: 13px; color: var(--muted); }
+.ms-hinweis.fehler { color: var(--danger); }
+.ms-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ms-pad button { height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 20px; }
+.ms-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; min-height: 42px; margin: 10px 0 0; }
+.ms .dlg-knoepfe { flex-wrap: wrap; }
+.dlg-knoepfe button:disabled { opacity: .4; }
+@media (max-width: 600px) {
+  .dlg.ms { padding: 14px; }
+  .ms h2 { margin-bottom: 6px; }
+  .ms-reihe { margin: 3px 0; min-height: 42px; }
+  .ms-knoepfe { min-height: 0; }
+  .ms .dlg-knoepfe { position: sticky; bottom: -14px; margin: 10px -14px -14px; padding: 10px 14px 14px; background: var(--surface); gap: 8px; }
+  .ms .dlg-knoepfe button { flex: 1 1 40%; padding: 0 10px; }
+  .ms .dlg-knoepfe .ms-ab { order: -1; flex-basis: 100%; }
+}
