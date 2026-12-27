@@ -67,7 +67,7 @@ a { color: inherit; }
 
 /* ---------- Seitenleiste ---------- */
 .side {
-  width: var(--sw); flex: none; height: 100%; overflow-y: auto; background: var(--side);
+  width: var(--sw); flex: none; height: 100%; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; background: var(--side); /* nur auf und ab */
   padding: calc(10px + var(--st2)) 16px calc(20px + var(--sb)) calc(16px + var(--sl));
   overscroll-behavior: contain;
 }
@@ -510,7 +510,7 @@ a { color: var(--primary); }
 .side-kopf .rund { width: 34px; height: 34px; }
 .side-kopf .rund svg { width: 18px; height: 18px; }
 .side .baum-zeile { min-height: 36px; gap: 9px; font-size: 14px; font-weight: 500; padding: 0 2px 0 8px; border-radius: 8px; }
-.side .baum-zeile.unter { min-height: 34px; font-size: 14px; font-weight: 400; border-left: 1px solid var(--border); margin-left: calc(14px + (var(--tiefe) - 1) * 14px); }
+.side .baum-zeile.unter { min-height: 34px; font-size: 14px; font-weight: 400; border-left: 1px solid var(--border); --ein: calc(14px + (var(--tiefe) - 1) * 14px); margin-left: var(--ein); width: calc(100% - var(--ein)); }
 .side .baum-zeile:hover { background: var(--hover); }
 .side .baum-zeile.aktiv, .side .baum-zeile.unter.aktiv { background: var(--primary-soft); color: var(--primary-hover); box-shadow: none; font-weight: 600; }
 .side .baum-zeile .osym { width: 18px; height: 18px; }
