@@ -266,6 +266,35 @@ export async function setzeSeiten(noteId, pages) {
   gemeldet();
 }
 
+// Ältere Version zurückholen: Seiten bzw. Formulardaten ersetzen. Titel und Ordner bleiben, Dateien kommen nur dazu.
+export async function ersetzeInhalt(id, vNote, vPages) {
+  const alt = note(id);
+  if (!alt) throw new Error('Die Notiz gibt es nicht mehr.');
+  const n = stempel({ ...alt, updatedAt: Date.now(), fileIds: [...new Set([...(alt.fileIds || []), ...(vNote.fileIds || [])])] });
+  if (vPages.length) n.pageIds = vPages.map(p => p.id);
+  else n[vNote.art] = vNote[vNote.art];
+  await db.tx(['pages', 'notes'], o => {
+    for (const p of vPages) o.pages.put(p);
+    if (vPages.length) for (const p of alt.pageIds) if (!n.pageIds.includes(p)) o.pages.delete(p);
+    o.notes.put(n);
+  });
+  state.notes.set(id, n);
+  gemeldet();
+}
+
+// Neue Notiz im selben Ordner aus einer älteren Version
+export async function kopieAus(id, vNote, vPages, title) {
+  const q = note(id);
+  if (!q) throw new Error('Die Notiz gibt es nicht mehr.');
+  const jetzt = Date.now(), neu = uid(), pages = (vPages.length ? vPages : [newPage(neu)]).map(p => ({ ...p, id: uid(), noteId: neu }));
+  const { thumbAt, quelle, ...rest } = vNote;
+  const n = { ...rest, id: neu, title, folderId: q.folderId, pageIds: pages.map(p => p.id), createdAt: jetzt, updatedAt: jetzt, syncAt: jetzt };
+  await db.tx(['notes', 'pages'], o => { o.notes.put(n); for (const p of pages) o.pages.put(p); });
+  state.notes.set(neu, n);
+  gemeldet();
+  return neu;
+}
+
 // Notiz aus einer PDF: jede PDF-Seite wird eine Seite (Breite 1000, Höhe nach Seitenverhältnis).
 export async function createPdfNote({ folderId, title, blob, seiten, datum = Date.now(), quelle = null }) {
   const n = { id: uid(), folderId, title, pageIds: [], fileIds: [], createdAt: datum, updatedAt: datum, syncAt: Date.now(), ...(quelle ? { quelle } : {}) };

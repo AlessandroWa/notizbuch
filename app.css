@@ -831,3 +831,29 @@ body.schreiben .laeufer { display: none; }
   .seiten-leiste { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .seiten-leiste button { padding: 0 4px; font-size: 13px; line-height: 1.15; }
 }
+
+/* ---------- Erinnerungen, ältere Versionen ---------- */
+.einsortier-hinweis.erinnerung { background: var(--warning-soft); border-color: var(--warning-border); }
+.ver-dlg { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 16px; overflow-y: auto; }
+.ver-mitte { display: grid; grid-template-columns: 220px 1fr; gap: 16px; margin-top: 12px; }
+.ver-liste { display: grid; gap: 4px; align-content: start; max-height: 58dvh; overflow-y: auto; }
+.ver-liste button { display: grid; text-align: left; padding: 9px 11px; border-radius: 8px; }
+.ver-liste button:hover { background: var(--hover); }
+.ver-liste button[aria-pressed=true] { background: var(--primary-soft); color: var(--primary-hover); }
+.ver-liste small { color: var(--muted); }
+.ver-bilder { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ver-bilder figure { margin: 0; }
+.ver-bilder figcaption { color: var(--muted); margin-bottom: 6px; min-height: 42px; display: flex; align-items: end; }
+.ver-bilder .alt { color: var(--primary-hover); font-weight: 600; }
+.ver-bild { height: 50dvh; display: grid; place-items: start center; }
+.ver-bild canvas { max-width: 100%; max-height: 50dvh; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
+.ver-bild span { align-self: center; color: var(--muted); }
+.ver-blatt { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 10px; }
+.ver-hinweis { color: var(--muted); margin: 10px 0 0; }
+.ver-dlg .dlg-knoepfe { margin-top: 12px; }
+@media (max-width: 700px) {
+  .ver-mitte { grid-template-columns: 1fr; }
+  .ver-liste { display: flex; overflow-x: auto; } .ver-liste button { flex: none; border: 1px solid var(--border); }
+  .ver-bild { height: 34dvh; } .ver-bild canvas { max-height: 34dvh; }
+  .ver-dlg .dlg-knoepfe button { flex: 1; height: auto; min-height: 42px; padding: 4px 10px; }
+}

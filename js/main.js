@@ -13,6 +13,8 @@ import * as sync from './sync.js';
 import { ziehenEinrichten } from './ziehen.js';
 import { openEditor } from './editor.js';
 import * as inhalt from './suche.js';
+import * as versionen from './versionen.js';
+import * as sicherung from './sicherung.js';
 import { PAPIERE } from './ink.js';
 import { esc, datum, VERSION } from './util.js';
 
@@ -155,6 +157,8 @@ function zeigeSync() {
       banner.innerHTML = '<span><b>OneDrive-Anmeldung abgelaufen.</b> Änderungen werden gerade nicht abgeglichen.</span><button>Neu anmelden</button>';
       banner.querySelector('button').onclick = () => sync.anmelden();
       document.body.append(banner);
+      const b = banner;
+      sync.offeneNotizen().then(z => { if (z) b.querySelector('span').innerHTML = `<b>${z} ${z === 1 ? 'Notiz ist' : 'Notizen sind'} noch nicht in OneDrive.</b> Die Anmeldung ist abgelaufen, gespeichert ist alles auf diesem Gerät.`; }).catch(() => {});
     }
   } else banner?.remove();
   const t = syncText();
@@ -162,7 +166,23 @@ function zeigeSync() {
   if (z) { z.hidden = !t; z.textContent = t; z.classList.toggle('warnung', !!sync.status.fehler || !sync.status.angemeldet); }
   const e = document.getElementById('sync-status');
   if (e) e.textContent = t || 'Noch nicht eingerichtet.';
+  zeigeHinweise();
 }
+// Hinweise oben in der Ordneransicht: Anmeldung läuft bald ab, Sicherung ist fällig. Nie beim Schreiben.
+const VORLAUF = 3 * 3600000;
+function zeigeHinweise() {
+  const el = document.getElementById('hinweise');
+  if (!el) return;
+  const ende = sync.laeuftAb(), rest = ende - Date.now(), teile = [];
+  if (ende && rest > 0 && rest < VORLAUF && navigator.onLine && Date.now() > (+localStorage.getItem('nb.ablaufSpaeter') || 0))
+    teile.push(`<div class="einsortier-hinweis erinnerung"><span><b>OneDrive-Anmeldung läuft um ${new Date(ende).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr ab</b><br>Jetzt verlängern, dann gilt sie wieder 24 Stunden.</span><button class="knopf klein" data-a="ablauf-spaeter">Später</button><button class="knopf klein primaer" data-a="ablauf-verlaengern">Verlängern</button></div>`);
+  const s = sicherung.faellig([...store.state.notes.values()]);
+  if (s) teile.push(`<div class="einsortier-hinweis erinnerung"><span><b>${s.tage === null ? 'Noch keine Sicherung vermerkt' : `Letzte Sicherung vor ${s.tage} Tagen`}</b><br>${s.tage === null ? 'Die ZIP-Sicherung ist unabhängig von OneDrive.' : `Seitdem ${s.geaendert} ${s.geaendert === 1 ? 'Notiz' : 'Notizen'} geändert`}</span><button class="knopf klein" data-a="sicherung-spaeter">Morgen</button><button class="knopf klein primaer" data-a="sicherung">Jetzt sichern</button></div>`);
+  const h = teile.join('');
+  if (el.dataset.stand !== h) { el.innerHTML = h; el.dataset.stand = h; }
+}
+setInterval(() => { if (document.visibilityState === 'visible') zeigeHinweise(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') zeigeHinweise(); });
 window.addEventListener('online', zeigeSync);
 window.addEventListener('offline', zeigeSync);
 
@@ -404,7 +424,7 @@ function zeichneOrdner(id) {
   main.innerHTML = kopf(
     pfad.map(p => `<a href="#/ordner/${p.id}">${esc(p.name)}</a>`).join('<span>›</span>'),
     `${unter.length || notizen.length ? '<button class="knopf klein" data-a="auswahl-an">Auswählen</button>' : ''}${importKnopf}<button class="rund" data-a="ordner-menue" aria-label="Ordner-Aktionen" title="Ordner-Aktionen">${SVG.mehr}</button>${neuKnopf}`) +
-    `<h1>${ordnerSymbol(store.farbe(f), 44)}<span>${esc(f.name)}</span></h1>
+    `<div id="hinweise"></div><h1>${ordnerSymbol(store.farbe(f), 44)}<span>${esc(f.name)}</span></h1>
     ${f.system === 'todo' && einsortierbar().length ? `<div class="einsortier-hinweis"><span><b>${einsortierbar().length} Notizen aus Notability</b> liegen hier im To Do. Die App kann sie an ihren Platz zurücklegen.</span><button class="knopf klein primaer" data-a="todo-einsortieren">Automatisch einsortieren</button></div>` : ''}
     <p class="unterzeile">${[unter.length ? `${unter.length} Ordner` : '', notizen.length ? `${notizen.length} ${notizen.length === 1 ? 'Notiz' : 'Notizen'}` : ''].filter(Boolean).join(' · ') || 'leer'}</p>
     ${unter.length ? `<h2 class="abschnitt">Ordner</h2><section class="kacheln" aria-label="Unterordner">${unter.map(kachel).join('')}</section>` : ''}
@@ -412,6 +432,7 @@ function zeichneOrdner(id) {
       : `<p class="leer">${f.system === 'todo' ? 'Hier landen neue Notizen, bis du sie einsortierst.' : 'Noch keine Notizen in diesem Ordner.'}<br>Tippe auf „Neu“ oder „Importieren“ – oder zieh PDFs einfach hier herein.</p>`}`;
   ladeVorschauen();
   markiereAuswahl();
+  zeigeHinweise();
 }
 
 let suchLauf = 0; // jede neue Suche beendet die vorige
@@ -480,6 +501,9 @@ async function zeichneEinstellungen() {
     <p>Alle Ordner, Notizen und PDFs in eine ZIP-Datei sichern, z. B. in „Dateien“ auf dem iPad oder auf dem Mac. Mit „Sicherung laden“ lässt sie sich auf jedem Gerät wieder einspielen.</p>
     <div class="reihe"><button class="knopf primaer" data-a="sicherung">Sicherung exportieren</button>
     <button class="knopf" data-a="import">Sicherung laden …</button>
+    <p class="klein">Erinnern, wenn seitdem etwas geändert wurde (nur dieses Gerät):</p>
+    <div class="wahl" role="radiogroup" aria-label="An die Sicherung erinnern">${sicherung.ABSTAENDE.map(([v, t]) => `<button class="wahl-p${sicherung.abstand() === v ? ' an' : ''}" role="radio" aria-checked="${sicherung.abstand() === v}" data-a="sicherung-abstand" data-v="${v}">${t}</button>`).join('')}</div>
+    <p id="sicherung-stand">${esc(sicherung.standText())}</p>
     <input type="file" id="import-datei" accept=".zip,.json,application/zip,application/json" hidden></div>
     <h2>Speicher</h2>
     <p id="speicher">Wird geprüft …</p>
@@ -530,12 +554,13 @@ async function oeffneFormular(n, startRaum) {
   document.body.classList.add('schreiben');
   offeneNotiz = id;
   main.innerHTML = '';
+  const v = versionen.sitzung(id);
   editor = FORMULARE[n.art].oeffne(main, {
     note: n, ort: ortVon(n), startRaum,
     ordnerName: store.folder(n.folderId)?.name || 'Zurück',
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
-    onChange: async a => { if (!store.note(id)) return; await store.updateNote(id, { [n.art]: a }); vorschauNeu(id); },
+    onChange: async a => { if (!store.note(id)) return; v.vorher(); await store.updateNote(id, { [n.art]: a }); vorschauNeu(id); },
     onExport: art => alsPdf(id, art),
     onDelete: () => loescheOffeneNotiz(id),
   });
@@ -552,13 +577,14 @@ async function oeffneNotiz(id) {
   document.body.classList.add('schreiben');
   offeneNotiz = id;
   main.innerHTML = '';
+  const v = versionen.sitzung(id);
   editor = openEditor(main, {
     note: n, pages,
     ordnerName: store.folder(n.folderId)?.name || 'Zurück',
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
-    onSavePage: p => store.savePage(p),
-    onSeiten: l => store.setzeSeiten(id, l),
+    onSavePage: p => { v.vorher(); return store.savePage(p); },
+    onSeiten: l => { v.vorher(); return store.setzeSeiten(id, l); },
     startSeite: ziel?.s ? +ziel.s : 0,
     onAddFile: (blob, typ) => store.addFile(id, blob, typ),
     onExport: () => alsPdf(id),
@@ -670,6 +696,10 @@ main.addEventListener('click', async e => {
   if (a === 'animation') { laeufer.setzeAuswahl(el.dataset.v); return zeichneEinstellungen(); }
   if (a === 'darstellung') { setzeDarstellung(el.dataset.v); return zeichneEinstellungen(); }
   if (a === 'sicherung') return exportieren(el);
+  if (a === 'sicherung-spaeter') { sicherung.morgen(); return zeigeHinweise(); }
+  if (a === 'sicherung-abstand') { sicherung.setzeAbstand(+el.dataset.v); return zeichneEinstellungen(); }
+  if (a === 'ablauf-spaeter') { localStorage.setItem('nb.ablaufSpaeter', String(Date.now() + 3600000)); return zeigeHinweise(); }
+  if (a === 'ablauf-verlaengern') return sync.anmelden(false, true);
   if (a === 'ordnung') {
     if (!await ui.bestaetige('ACHTUNG: Das macht dein eigenes Einsortieren rückgängig! Alle aus Notability übernommenen Notizen wandern zurück in ihre ursprünglichen Notability-Ordner, auch die, die du selbst verschoben hast. Doppelte ohne eigene Handschrift werden entfernt, leere Ordner aufgeräumt. Nur benutzen, wenn alles durcheinander ist.', 'Trotzdem zurücksetzen', true)) return;
     const f = ui.fortschritt('Ordnung wird wiederhergestellt');
@@ -757,7 +787,7 @@ let gibtGerade = false; // nie zwei Teilen-Fenster übereinander (z. B. nach dop
 async function gibDatei(datei, text) {
   if (gibtGerade) return;
   gibtGerade = true;
-  try { await gibDateiAus(datei, text); } finally { gibtGerade = false; }
+  try { return await gibDateiAus(datei, text); } finally { gibtGerade = false; }
 }
 async function gibDateiAus(datei, text) {
   const tablet = matchMedia('(pointer: coarse)').matches;
@@ -766,7 +796,7 @@ async function gibDateiAus(datei, text) {
     const mb = (datei.size / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 });
     if (!await ui.bestaetige(`${text} (${mb} MB).`, 'Teilen …')) return;
     const start = Date.now();
-    try { await navigator.share({ files: [datei], title: datei.name }); return hinweis('Geteilt'); }
+    try { await navigator.share({ files: [datei], title: datei.name }); hinweis('Geteilt'); return true; }
     // Herunterladen nur, wenn das Teilen gar nicht erst aufging. Manche Apps melden nach dem Versenden einen Fehler.
     catch (err) { if (err.name === 'AbortError' || Date.now() - start > 1000) return; }
   }
@@ -774,6 +804,7 @@ async function gibDateiAus(datei, text) {
   a.href = URL.createObjectURL(datei); a.download = datei.name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
 }
 
 async function alsPdf(id, art = '') {
@@ -895,13 +926,17 @@ async function uebernehmeAusOneDrive() {
 
 async function exportieren(knopf) {
   knopf.disabled = true;
-  const f = ui.fortschritt('Sicherung wird erstellt');
+  const f = ui.fortschritt('Sicherung wird erstellt'), beginn = Date.now(), anzahl = store.state.notes.size;
   let datei;
   try { datei = await exportiere((t, x) => f.setze(t, x)); }
   catch (err) { knopf.disabled = false; return ui.meldung('Export fehlgeschlagen: ' + (err.message || err)); }
   finally { f.zu(); }
   try {
-    await gibDatei(datei, 'Sicherung ist fertig. Im nächsten Schritt „In Dateien sichern“ wählen');
+    if (await gibDatei(datei, 'Sicherung ist fertig. Im nächsten Schritt „In Dateien sichern“ wählen')) {
+      sicherung.erledigt(anzahl, datei.size, beginn);
+      const z = document.getElementById('sicherung-stand'); if (z) z.textContent = sicherung.standText();
+      zeigeHinweise();
+    }
   } catch (err) { ui.meldung('Export fehlgeschlagen: ' + (err.message || err)); }
   finally { knopf.disabled = false; }
 }
@@ -994,11 +1029,18 @@ async function notizMenue(knopf, id) {
   const n = store.note(id);
   const k = await ui.menue(knopf, [
     { k: 'oeffnen', t: 'Öffnen' }, { k: 'name', t: 'Umbenennen' }, { k: 'move', t: 'Verschieben nach …' },
-    { k: 'pdf', t: 'Als PDF exportieren' },
+    { k: 'pdf', t: 'Als PDF exportieren' }, { k: 'versionen', t: 'Ältere Versionen' },
     '-', { k: 'del', t: 'Notiz löschen', gefahr: true },
   ]);
   if (k === 'oeffnen') return geh('#/notiz/' + id);
   if (k === 'pdf') return alsPdf(id);
+  if (k === 'versionen') {
+    const e = await versionen.oeffneVersionen(id, async (x, pages) => FORMULARE[x.art] ? (await formularSeiten(x, { breite: 700 })).map(c => () => c) : pages.map(p => () => seitenCanvas(p, 700)));
+    if (!e) return;
+    const z = e.id || id;
+    await store.saveThumb(z, await vorschauFuer(store.note(z))).catch(() => {});
+    hinweis(e.art === 'kopie' ? 'Als Kopie angelegt' : 'Version zurückgeholt');
+  }
   if (k === 'name') { const t = await ui.frage('Notiz umbenennen', n.title, 'Speichern'); if (t) await store.updateNote(id, { title: t }, { touch: false }); }
   if (k === 'move') {
     const ziel = await ui.waehleOrdner(`„${n.title}“ verschieben nach`, { ausschluss: [n.folderId] });
@@ -1046,6 +1088,8 @@ function render() {
   }
   navigator.storage?.persist?.().catch(() => {});
   store.papierkorbAufraeumen().catch(() => {});
+  versionen.aufraeumen().catch(() => {});
+  sicherung.beginne(store.state.notes.size);
   try { await sync.nachAnmeldung(); } catch (err) { console.warn(err); }
   store.beiAenderung(sync.geaendert);
   window.notizbuchSync = sync; // für Tests und Fehlersuche

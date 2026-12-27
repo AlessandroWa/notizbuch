@@ -5,6 +5,15 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Erinnerungen und ältere Versionen (seit 0.15.0)
+- **OneDrive-Anmeldung**: Hinweis in der Ordneransicht in den letzten 3 Stunden vor Ablauf („Verlängern“). Nach dem Ablauf
+  nennt der Hinweis die Zahl der Notizen, die noch nicht in OneDrive sind. Die 24 Stunden gibt Microsoft vor.
+- **Sicherung**: Erinnerung alle 2 Wochen (einstellbar), nur wenn seitdem etwas geändert wurde. Gemerkt je Gerät.
+- **Ältere Versionen** (Menü „⋯“ an der Notiz): Stand vor dem Weiterschreiben, nach je 30 Minuten in derselben Notiz ein
+  weiterer. Höchstens 10 je Notiz und 30 Tage, nur auf diesem Gerät (eigene IndexedDB `notizbuch-versionen`, nicht in der
+  Sicherung). PDFs und Fotos werden nicht doppelt gespeichert. Wird die Notiz gelöscht, entfallen ihre Versionen.
+- Test: `node test/versionen.mjs`
+
 ### Suche im Inhalt, Seitenübersicht, Radierer (seit 0.14.0)
 - **Suche** findet auch Textfelder, Aufmaß- und Fensterbank-Zeilen und Text in PDFs, mit Textausschnitt. Ein Treffer öffnet
   gleich die Seite bzw. den Raum. Handschrift und eingescannte PDFs werden nicht durchsucht. Der Index liegt nur auf dem

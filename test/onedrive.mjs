@@ -15,7 +15,7 @@ const ablage = new Map(); // Pfad -> {daten: Buffer, typ, ver}
 const uploads = new Map();
 let anfragen = 0;
 const linkAnfragen = [];
-let refreshAbgelaufen = false, stillGeht = true, stillVersuche = 0;
+let refreshAbgelaufen = false, stillGeht = true, stillVersuche = 0, letzterPrompt, letzterHint;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 const item = (p, e) => ({ name: p.split('/').pop(), eTag: `"${e.ver}"`, size: e.daten.length, file: { mimeType: e.typ }, '@microsoft.graph.downloadUrl': 'https://download.fake/' + encodeURIComponent(p) });
 const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -26,6 +26,7 @@ async function microsoft(route) {
   if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   if (url.host === 'login.microsoftonline.com') {
     if (url.pathname.endsWith('/authorize')) {
+      letzterPrompt = url.searchParams.get('prompt'); letzterHint = url.searchParams.get('login_hint');
       if (url.searchParams.get('prompt') === 'none') { stillVersuche++; if (!stillGeht) return route.fulfill({ status: 302, headers: { location: url.searchParams.get('redirect_uri') + '?error=login_required&state=' + url.searchParams.get('state') } }); }
       const ziel = url.searchParams.get('redirect_uri') + '?code=TESTCODE&state=' + url.searchParams.get('state');
       return route.fulfill({ status: 302, headers: { location: ziel } });
@@ -34,7 +35,7 @@ async function microsoft(route) {
     if (f.get('grant_type') === 'authorization_code' && (!f.get('code_verifier') || f.get('code') !== 'TESTCODE')) return json(route, 400, { error: 'invalid_grant' });
     if (f.get('grant_type') === 'refresh_token' && refreshAbgelaufen) return json(route, 400, { error: 'invalid_grant', error_description: 'AADSTS700084: refresh token expired' });
     if (f.get('grant_type') === 'authorization_code') refreshAbgelaufen = false;
-    return json(route, 200, { access_token: 'AT' + Date.now(), refresh_token: 'RT', expires_in: 3600 });
+    return json(route, 200, { access_token: 'AT' + Date.now(), refresh_token: 'RT', expires_in: 3600, refresh_token_expires_in: 86400 });
   }
   if (url.host === 'download.fake') {
     const e = ablage.get(decodeURIComponent(url.pathname.slice(1)));
@@ -309,10 +310,28 @@ await A.page.evaluate(async () => {
 await A.page.reload();
 await A.page.waitForSelector('#anmelde-banner', { timeout: 20000 });
 pruefe(await A.page.locator('#anmelde-banner').isVisible(), 'Wenn es nicht still geht: deutlicher Hinweis „Anmeldung abgelaufen“');
+pruefe(/abgelaufen/.test(await A.page.locator('#anmelde-banner').innerText()) && await A.page.evaluate(async () => { const s = await import('./js/store.js'), y = await import('./js/sync.js'); const a = await y.offeneNotizen(); const n = [...s.state.notes.values()][0]; await s.updateNote(n.id, { title: n.title }, { touch: false }); return (await y.offeneNotizen()) === a + 1; }), 'Zahl der Notizen, die noch nicht in OneDrive sind');
 stillGeht = true;
 await A.page.click('#anmelde-banner button');
 await A.page.waitForFunction(() => /abgeglichen \d/.test(document.getElementById('sync-zeile')?.textContent || ''), null, { timeout: 20000 });
 pruefe(await A.page.locator('#anmelde-banner').count() === 0, 'Nach „Neu anmelden“ läuft der Abgleich wieder');
+
+// ---------- Hinweis, bevor die Anmeldung abläuft ----------
+await A.page.evaluate(async () => {
+  const d = await new Promise(r => { const q = indexedDB.open('notizbuch'); q.onsuccess = () => r(q.result); });
+  const t = d.transaction('meta', 'readwrite'), s = t.objectStore('meta');
+  const tok = await new Promise(r => { const q = s.get('onedrive'); q.onsuccess = () => r(q.result); });
+  s.put({ ...tok, rtEnde: Date.now() + 2 * 3600000 }); await new Promise(r => { t.oncomplete = r; }); d.close();
+});
+await A.page.goto(server.url + '#/ordner/' + notiz.folderId); await A.page.reload();
+await A.page.waitForSelector('[data-a=ablauf-verlaengern]', { timeout: 20000 });
+pruefe(/läuft um \d\d:\d\d Uhr ab/.test(await A.page.locator('#hinweise').innerText()), '2 Stunden vor Ablauf: Hinweis mit Uhrzeit');
+await A.page.click('[data-a=ablauf-spaeter]');
+pruefe(await A.page.locator('[data-a=ablauf-verlaengern]').count() === 0, '„Später“ blendet den Hinweis aus');
+await A.page.evaluate(() => localStorage.removeItem('nb.ablaufSpaeter')); await A.page.reload();
+await A.page.click('[data-a=ablauf-verlaengern]');
+await A.page.waitForFunction(() => /abgeglichen \d/.test(document.getElementById('sync-zeile')?.textContent || ''), null, { timeout: 20000 });
+pruefe(letzterPrompt === null && letzterHint === 'test@beispiel.de' && await A.page.locator('[data-a=ablauf-verlaengern]').count() === 0, 'Verlängern: ohne Kontoauswahl, danach kein Hinweis mehr');
 
 // ---------- Doppelte Ordner (z. B. auf zwei Geräten getrennt übernommen) zusammenführen ----------
 await A.page.evaluate(async () => {

@@ -56,7 +56,8 @@ const zufall = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
 class AnmeldungNoetig extends Error {}
 
 // still = ohne Rückfrage erneuern (Microsoft kennt dich noch): kurze Umleitung, kein Passwort.
-export async function anmelden(still = false) {
+// verlaengern = von Hand vor dem Ablauf: Microsoft fragt nur, wenn es nötig ist.
+export async function anmelden(still = false, verlaengern = false) {
   const verifier = zufall(48), state = zufall(16);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   localStorage.setItem('nb.pkce', JSON.stringify({ verifier, state, ziel: location.hash, still }));
@@ -64,7 +65,7 @@ export async function anmelden(still = false) {
   const q = new URLSearchParams({
     client_id: konfig().clientId, response_type: 'code', redirect_uri: rueckAdresse(), response_mode: 'query',
     scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256',
-    ...(still ? { prompt: 'none', ...(tok?.konto ? { login_hint: tok.konto } : {}) } : { prompt: 'select_account' }),
+    ...(still ? { prompt: 'none', ...(tok?.konto ? { login_hint: tok.konto } : {}) } : verlaengern && tok?.konto ? { login_hint: tok.konto } : { prompt: 'select_account' }),
   });
   location.assign(authUrl('authorize') + '?' + q);
 }
@@ -482,6 +483,13 @@ export function stillErneuern() {
   if (Date.now() - (+localStorage.getItem('nb.stillVersuch') || 0) < 10 * 60000) return false;
   anmelden(true);
   return true;
+}
+// Zeitpunkt, zu dem Microsoft die Anmeldung beendet (0 = unbekannt oder nicht angemeldet)
+export const laeuftAb = () => (eingerichtet() && status.angemeldet && tok?.refresh && tok.rtEnde) || 0;
+// Wie viele Notizen auf diesem Gerät sind neuer als in OneDrive?
+export async function offeneNotizen() {
+  const s = (await db.get('meta', 'syncstand'))?.notes || {};
+  return [...store.state.notes.values()].filter(n => !s[n.id] || store.syncMarke(n) > s[n.id].rev).length;
 }
 export const anmeldungAbgelaufen = () => status.fehler === 'OneDrive: Anmeldung abgelaufen';
 
