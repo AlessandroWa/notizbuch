@@ -801,3 +801,33 @@ body.schreiben .laeufer { display: none; }
   .ms .dlg-knoepfe button { flex: 1 1 40%; padding: 0 10px; }
   .ms .dlg-knoepfe .ms-ab { order: -1; flex-basis: 100%; }
 }
+
+/* ---------- Seitenübersicht ---------- */
+.ed-seitenzahl { cursor: pointer; border: 0; min-height: 32px; pointer-events: auto; }
+.seiten-dlg { width: min(960px, calc(100vw - 24px)); height: min(860px, calc(100dvh - 24px)); max-height: none; padding: 16px; }
+.seiten-dlg[open] { display: flex; flex-direction: column; gap: 12px; }
+.seiten-kopf { display: flex; align-items: center; gap: 14px; }
+.seiten-kopf h2 { margin: 0; }
+.seiten-wahl { flex: 1; color: var(--muted); font-size: 13px; }
+.seiten-gitter { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; align-content: start; padding: 4px; }
+.seiten-karte { display: grid; gap: 6px; justify-items: center; align-content: end; font-size: 13px; color: var(--muted); padding: 6px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.seiten-bild { display: block; width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.seiten-bild canvas { width: 100%; height: 100%; display: block; }
+.seiten-karte[aria-pressed=true] { background: var(--primary-soft); color: var(--primary-hover); font-weight: 700; }
+.seiten-karte[aria-pressed=true] .seiten-bild { outline: 3px solid var(--primary); }
+.seiten-leiste { display: flex; flex-wrap: wrap; gap: 8px; }
+.seiten-leiste button { min-height: 40px; padding: 0 13px; border: 1px solid var(--border); border-radius: 8px; font-weight: 500; }
+.seiten-leiste button.rot { color: var(--danger); }
+/* ---------- Suche im Inhalt ---------- */
+.treffer-liste { display: grid; gap: 8px; }
+.treffer-liste button { display: grid; gap: 2px; text-align: left; padding: 11px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.treffer-liste button:hover { background: var(--hover); }
+.treffer-liste small { color: var(--muted); font-size: 12.5px; }
+.treffer-liste span { overflow-wrap: anywhere; }
+.treffer-liste mark { background: var(--primary-soft); color: var(--primary-hover); font-weight: 600; border-radius: 3px; padding: 0 2px; }
+.such-stand { color: var(--muted); }
+#treffer { margin-top: 22px; }
+@media (max-width: 600px) {
+  .seiten-leiste { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .seiten-leiste button { padding: 0 4px; font-size: 13px; line-height: 1.15; }
+}

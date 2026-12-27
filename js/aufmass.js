@@ -297,6 +297,15 @@ export function gesamt(a, raeume = a.raeume) {
 
 const hatZuschlag = (r, vob) => vob?.an && posVon(r).some(k => (r.zeilen[k] || []).some(z => zeileVoll(r, k, z, vob).zu));
 
+// Für die Suche: [{ r: Raum-ID, t: Text }], je ausgefüllter Zeile einer
+export function suchTexte(a) {
+  return (a?.raeume || []).flatMap(r => {
+    const wo = [whgName(r), r.name].filter(Boolean).join(' · ');
+    const zeilen = Object.keys(POS).flatMap(k => (r.zeilen?.[k] || []).filter(z => z.t.trim()).map(z => `${POS[k].name}: ${z.t.trim()}${z.m ? ' ' + MARKEN[z.m] : ''}`));
+    return [...zeilen, r.sonstiges?.trim()].filter(Boolean).map(t => ({ r: r.id, t: `${wo} · ${t}` })).concat(zeilen.length || r.sonstiges?.trim() ? [] : [{ r: r.id, t: wo }]);
+  });
+}
+
 // ---------- Als Text (zum Kopieren in die Rechnung) ----------
 export function alsText(titel, ort, a) {
   const z = [`${titel}${ort ? ' – ' + ort : ''}`, ''];
@@ -432,10 +441,10 @@ export const ICON = {
   mehr: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>',
 };
 
-export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, onChange, onExport, onDelete }) {
+export function oeffneAufmass(root, { note, ordnerName, ort, onBack, onTitle, onChange, onExport, onDelete, startRaum }) {
   const a = structuredClone(note.aufmass || neuesAufmass());
   for (const r of a.raeume) { r.zeilen ||= {}; for (const k of Object.keys(POS)) if (!r.zeilen[k]?.length) r.zeilen[k] = [leereZeile()]; r.stk ||= {}; r.fest ||= {}; r.sonstiges ??= ''; }
-  let aktiv = gruppen(a)[0]?.raeume[0]?.id, offenesFeld = null;
+  let aktiv = a.raeume.some(r => r.id === startRaum) ? startRaum : gruppen(a)[0]?.raeume[0]?.id, offenesFeld = null;
   const touch = matchMedia('(pointer: coarse)').matches;
 
   root.innerHTML = `<div class="am">

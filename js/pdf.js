@@ -53,6 +53,20 @@ export async function seitenInfo(blob) {
   } catch (e) { d.destroy(); throw e; }
 }
 
+// Text aller Seiten (für die Suche). Eingescannte Seiten liefern leeren Text.
+export async function pdfTexte(blob) {
+  const d = await oeffne(new Uint8Array(await blob.arrayBuffer()));
+  try {
+    const out = [];
+    for (let i = 1; i <= d.numPages; i++) {
+      const p = await d.getPage(i), c = await p.getTextContent();
+      out.push(c.items.map(x => (x.str || '') + (x.hasEOL ? ' ' : '')).join(''));
+      p.cleanup();
+    }
+    return out;
+  } finally { d.destroy(); }
+}
+
 // Seite in einen Canvas zeichnen. Ohne "kachel": ganze Seite, Breite = canvas.width.
 // Mit kachel {breite, x, y}: nur ein Ausschnitt (Seite wäre "breite" Pixel breit, Ausschnitt ab x/y).
 // Gibt {promise, cancel} zurück.

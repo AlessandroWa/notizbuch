@@ -12,6 +12,7 @@ import { oeffneFensterbank, neueFensterbaenke, seiten as fensterbankSeiten, pdfT
 import * as sync from './sync.js';
 import { ziehenEinrichten } from './ziehen.js';
 import { openEditor } from './editor.js';
+import * as inhalt from './suche.js';
 import { PAPIERE } from './ink.js';
 import { esc, datum, VERSION } from './util.js';
 
@@ -413,6 +414,8 @@ function zeichneOrdner(id) {
   markiereAuswahl();
 }
 
+let suchLauf = 0; // jede neue Suche beendet die vorige
+let sprung = null; // Treffer in einer Notiz: { id, s: Seite | r: Raum }
 function zeichneSuche(q) {
   const s = q.trim().toLocaleLowerCase('de');
   const ordner = [...store.state.folders.values()].filter(f => f.name.toLocaleLowerCase('de').includes(s));
@@ -422,8 +425,24 @@ function zeichneSuche(q) {
   main.innerHTML = kopf('<span>Suche</span>', neuKnopf) + `<h1>„${esc(q.trim())}“</h1>
     ${ordner.length ? `<section class="kacheln">${ordner.map(kachel).join('')}</section>` : ''}
     ${notizen.length ? `<section class="karten">${notizen.map(n => karte(n, store.path(n.folderId).map(f => f.name).join(' › ') + ' · ' + datum(n.updatedAt))).join('')}</section>` : ''}
-    ${!ordner.length && !notizen.length ? '<p class="leer">Nichts gefunden. Gesucht wird in Titeln und Ordnernamen.</p>' : ''}`;
+    <section id="treffer" aria-live="polite"></section>`;
   ladeVorschauen();
+
+  // Inhalt: sofort mit dem, was schon gelesen ist, dann fehlende Notizen nachlesen
+  const lauf = ++suchLauf, imTitel = new Set(notizen.map(n => n.id)), hier = () => lauf === suchLauf && route().art === 'suche';
+  let zuletzt = 0;
+  const zeige = (fertig, alle, ende) => {
+    const el = document.getElementById('treffer');
+    if (!el || !hier() || (!ende && Date.now() - zuletzt < 300)) return;
+    zuletzt = Date.now();
+    const t = inhalt.treffer(q).filter(x => !imTitel.has(x.note.id));
+    el.innerHTML = (t.length ? `<h2 class="abschnitt">Im Inhalt gefunden</h2><div class="treffer-liste">${t.slice(0, 100).map(x => `<button data-a="treffer" data-id="${x.note.id}" ${x.s ? `data-s="${x.s}"` : ''} ${x.r ? `data-r="${x.r}"` : ''}>
+        <b>${esc(x.note.title)}</b><small>${esc(ortVon(x.note))}${x.s > 1 ? ' · Seite ' + x.s : ''} · ${datum(x.note.updatedAt)}</small><span>${inhalt.ausschnitt(x.t, q)}</span></button>`).join('')}</div>${t.length > 100 ? `<p class="leer">Weitere ${t.length - 100} Treffer. Bitte genauer suchen.</p>` : ''}` : '')
+      + (!ende ? `<p class="such-stand">Inhalt wird gelesen … ${alle ? `${fertig} von ${alle} Notizen` : ''}</p>`
+        : !t.length && !ordner.length && !notizen.length ? '<p class="leer">Nichts gefunden. Gesucht wird in Titeln, Ordnern, Textfeldern, Aufmaßen und PDFs, nicht in Handschrift oder eingescannten PDFs.</p>' : '');
+  };
+  zeige(0, 0, false);
+  setTimeout(() => { if (hier()) inhalt.aktualisiere(hier, (f, a) => zeige(f, a, false)).then(ok => { if (ok) zeige(0, 0, true); }).catch(err => { console.warn(err); zeige(0, 0, true); }); }, 200);
 }
 
 async function zeichneEinstellungen() {
@@ -506,13 +525,13 @@ async function pdfQuellen(n, art) {
   return (await store.loadPages(n)).map(p => () => seitenCanvas(p, 1654));
 }
 
-async function oeffneFormular(n) {
+async function oeffneFormular(n, startRaum) {
   const id = n.id;
   document.body.classList.add('schreiben');
   offeneNotiz = id;
   main.innerHTML = '';
   editor = FORMULARE[n.art].oeffne(main, {
-    note: n, ort: ortVon(n),
+    note: n, ort: ortVon(n), startRaum,
     ordnerName: store.folder(n.folderId)?.name || 'Zurück',
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
@@ -525,8 +544,9 @@ const vorschauNeu = (() => { const uhren = new Map(); return id => { clearTimeou
 
 async function oeffneNotiz(id) {
   const n = store.note(id);
+  const ziel = sprung?.id === id ? sprung : null; sprung = null;
   if (!n) return geh('#/ordner/' + store.todoId(), true);
-  if (FORMULARE[n.art]) return oeffneFormular(n);
+  if (FORMULARE[n.art]) return oeffneFormular(n, ziel?.r);
   const pages = await store.loadPages(n);
   if (route().art !== 'notiz' || route().wert !== id) return; // inzwischen weg-navigiert
   document.body.classList.add('schreiben');
@@ -538,7 +558,8 @@ async function oeffneNotiz(id) {
     onBack: () => geh('#/ordner/' + (store.note(id)?.folderId || store.todoId())),
     onTitle: t => store.updateNote(id, { title: t }),
     onSavePage: p => store.savePage(p),
-    onAddPage: p => store.addPage(p),
+    onSeiten: l => store.setzeSeiten(id, l),
+    startSeite: ziel?.s ? +ziel.s : 0,
     onAddFile: (blob, typ) => store.addFile(id, blob, typ),
     onExport: () => alsPdf(id),
     onDelete: () => loescheOffeneNotiz(id),
@@ -623,6 +644,7 @@ main.addEventListener('click', async e => {
   const el = e.target.closest('[data-a],[data-ordner]');
   if (!el) return;
   const a = el.dataset.a;
+  if (a === 'treffer') { sprung = { ...el.dataset }; return geh('#/notiz/' + el.dataset.id); }
   if (!a && el.dataset.ordner) return geh('#/ordner/' + el.dataset.ordner);
   const nid = el.closest('[data-notiz]')?.dataset.notiz;
   if (a === 'seite') return document.body.classList.toggle('side-offen');

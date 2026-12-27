@@ -5,6 +5,15 @@ Web-App (PWA), läuft komplett offline, alle Daten bleiben auf dem Gerät. Baupl
 
 ## Stand: Version 0.7.0
 
+### Suche im Inhalt, Seitenübersicht, Radierer (seit 0.14.0)
+- **Suche** findet auch Textfelder, Aufmaß- und Fensterbank-Zeilen und Text in PDFs, mit Textausschnitt. Ein Treffer öffnet
+  gleich die Seite bzw. den Raum. Handschrift und eingescannte PDFs werden nicht durchsucht. Der Index liegt nur auf dem
+  Gerät (eigene IndexedDB `notizbuch-suche`), wird beim ersten Suchen aufgebaut und danach nur für geänderte Notizen erneuert.
+- **Seitenübersicht**: Kachel-Knopf oder Seitenzahl unten rechts. Seiten antippen (auch mehrere), verschieben, kopieren,
+  leere Seite davor, löschen. „Rückgängig“ geht, solange die Notiz offen ist; gelöschte Seiten liegen nicht im Papierkorb.
+- **Radierer**: „Ganzer Strich“ oder „Nur die Stelle“. Symbole, Linien und Texte bleiben wie bisher stehen.
+- Test: `node test/seiten.mjs`
+
 ### Messen mit dem Laser und Maß bis Mauerwerk (seit 0.13.0)
 `js/messen.js`: Knopf „Messen“ an jeder Position im Aufmaß Fliesen. Der Laser muss Maße als Bluetooth-Tastatur in Metern senden (mit
 oder ohne Enter, Komma oder Punkt); Maße werden auf cm gerundet. Heraus kommt eine normale Zeile wie `(1,45+3,23)x1,20`.

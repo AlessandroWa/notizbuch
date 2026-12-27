@@ -249,6 +249,23 @@ export async function addPage(page) {
   gemeldet();
 }
 
+// Seitenfolge einer Notiz ersetzen (verschieben, einfügen, löschen, wiederherstellen). Neue Seiten werden gespeichert,
+// fehlende gelöscht. Dateien (PDF, Fotos) bleiben an der Notiz, damit Rückgängig sie wieder findet.
+export async function setzeSeiten(noteId, pages) {
+  const alt = note(noteId);
+  if (!alt || !pages.length) return;
+  const ids = pages.map(p => p.id), n = stempel({ ...alt, pageIds: ids, updatedAt: Date.now() });
+  state.notes.set(noteId, n); // sofort, damit gleichzeitiges Speichern einer Seite die neue Folge kennt
+  try {
+    await db.tx(['pages', 'notes'], o => {
+      for (const p of pages) if (!alt.pageIds.includes(p.id)) o.pages.put(p);
+      for (const id of alt.pageIds) if (!ids.includes(id)) o.pages.delete(id);
+      o.notes.put(n);
+    });
+  } catch (e) { state.notes.set(noteId, { ...note(noteId), pageIds: alt.pageIds }); throw e; }
+  gemeldet();
+}
+
 // Notiz aus einer PDF: jede PDF-Seite wird eine Seite (Breite 1000, Höhe nach Seitenverhältnis).
 export async function createPdfNote({ folderId, title, blob, seiten, datum = Date.now(), quelle = null }) {
   const n = { id: uid(), folderId, title, pageIds: [], fileIds: [], createdAt: datum, updatedAt: datum, syncAt: Date.now(), ...(quelle ? { quelle } : {}) };

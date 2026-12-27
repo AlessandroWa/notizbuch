@@ -5,7 +5,7 @@
 // Canvas, dadurch bleibt auch beim Zoomen alles scharf und der Speicher klein.
 // Je Kachel: Hintergrund (Papier oder PDF) + Inhalt (Objekte, darüber Handschrift).
 // "Nur Stift": Finger blättert, zwei Finger zoomen.
-import { PAPIERE, drawPaper, drawInkPart, drawInkTail, drawMarker, drawStroke, drawStrokes, wOf, trifft, strokeBox, vergissBox } from './ink.js';
+import { PAPIERE, drawPaper, drawInkPart, drawInkTail, drawMarker, drawStroke, drawStrokes, wOf, trifft, schneide, strokeBox, vergissBox } from './ink.js';
 import { zeichne as zeichnePdf } from './pdf.js';
 import {
   SYMBOLE, MASSSTAEBE, STANDARD_MASSSTAB, RASTER, zeichneSymbol, zeichneObjekt, zeichneObjekte, istKasten, lokal, global,
@@ -13,6 +13,7 @@ import {
   textMasse, imVieleck, verschiebe,
 } from './objekte.js';
 import * as ui from './ui.js';
+import { oeffneSeiten } from './seiten.js';
 import { makeThumb } from './vorschau.js';
 import { uid, esc, debounce } from './util.js';
 
@@ -30,7 +31,7 @@ const HALTEN_MS = 450; // Stift so lange ruhig halten = Strich wird gerade
 const FORMEN = ['linie', 'rechteck', 'mass'];
 
 const LS = 'nb.werkzeug';
-const STANDARD = { tool: 'pen', pen: { c: 0, w: 1 }, marker: { c: 0, w: 1 }, penOnly: true };
+const STANDARD = { tool: 'pen', pen: { c: 0, w: 1 }, marker: { c: 0, w: 1 }, penOnly: true, radierer: 'strich' };
 function ladeWerkzeug() {
   try { return { ...STANDARD, ...JSON.parse(localStorage.getItem(LS) || '{}') }; } catch { return { ...STANDARD }; }
 }
@@ -39,6 +40,7 @@ const ICON = {
   pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.4L15.6 5.2a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 7l3.2 3.2" stroke="currentColor" stroke-width="1.8"/></svg>',
   marker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-3 3v3h3l3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 13.5l7-9 4 4-9 7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 21h8" stroke="#ffd60a" stroke-width="3" stroke-linecap="round"/></svg>',
   eraser: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 19l-4-4a1.6 1.6 0 0 1 0-2.3l8.2-8.2a1.6 1.6 0 0 1 2.3 0l4.6 4.6a1.6 1.6 0 0 1 0 2.3L12 19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 11l6 6M8.5 19H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  seiten: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -55,7 +57,7 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onAddPage, onSaveThumb, onAddFile, onExport, onDelete, nachbarn = {}, onBlaettern, neueSeite }) {
+export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onSavePage, onSeiten, startSeite = 0, onSaveThumb, onAddFile, onExport, onDelete, nachbarn = {}, onBlaettern, neueSeite }) {
   let W = ladeWerkzeug();
   if (W.tool === 'eraser' || W.tool === 'lasso') W.tool = 'pen';
   const merke = () => localStorage.setItem(LS, JSON.stringify(W));
@@ -72,6 +74,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
         <button data-a="redo" title="Wiederholen" aria-label="Wiederholen">${ICON.redo}</button>
       </div>
       <div class="grp">
+        <button data-a="seiten" title="Seitenübersicht: verschieben, kopieren, löschen" aria-label="Seitenübersicht">${ICON.seiten}</button>
         <button data-a="paper" class="txt" title="Papier wechseln"></button>
         <button data-a="penonly" class="txt" title="Finger blättert nur, nur der Stift schreibt">Nur Stift</button>
         <button data-a="export" title="Als PDF exportieren" aria-label="Als PDF exportieren">${ICON.teilen}</button>
@@ -81,7 +84,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
         <div class="grp" data-g="tools">
           <button data-tool="pen" title="Stift (Stift am Ende halten = gerade Linie)" aria-label="Stift">${ICON.pen}</button>
           <button data-tool="marker" title="Textmarker" aria-label="Textmarker">${ICON.marker}</button>
-          <button data-tool="eraser" title="Radierer (ganze Striche)" aria-label="Radierer">${ICON.eraser}</button>
+          <button data-tool="eraser" title="Radierer: ganzer Strich oder nur die Stelle" aria-label="Radierer">${ICON.eraser}</button>
           <button data-tool="lasso" title="Lasso: Striche einkreisen, verschieben, löschen" aria-label="Lasso">${ICON.lasso}</button>
         </div>
         <div class="grp" data-g="skizze">
@@ -112,7 +115,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
       <button class="ed-zoom" hidden title="Zoom zurücksetzen"></button>
       ${nachbarn.zurueck ? `<button class="ed-blaettern zurueck" data-r="-1" title="Vorherige Notiz: ${esc(nachbarn.zurueck)}" aria-label="Vorherige Notiz">${ICON.back}</button>` : ''}
       ${nachbarn.weiter ? `<button class="ed-blaettern weiter" data-r="1" title="Nächste Notiz: ${esc(nachbarn.weiter)}" aria-label="Nächste Notiz">${ICON.back}</button>` : ''}
-      <div class="ed-seitenzahl" aria-live="off"></div>
+      <button class="ed-seitenzahl" title="Seitenübersicht"></button>
     </div>
     <input type="file" accept="image/*" multiple hidden class="ed-foto">
   </div>`;
@@ -147,7 +150,8 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     const aus = !['pen', 'marker', 'linie', 'rechteck', 'text'].includes(W.tool);
     bar.querySelector('[data-g=colors]').innerHTML = farben.map((c, i) =>
       `<button data-c="${i}" aria-pressed="${!aus && i === W[art].c}" title="Farbe" aria-label="Farbe ${i + 1}"><span class="dot" style="background:${c}"></span></button>`).join('');
-    bar.querySelector('[data-g=widths]').innerHTML = breiten.map((w, i) => {
+    bar.querySelector('[data-g=widths]').innerHTML = W.tool === 'eraser' ? [['strich', 'Ganzer Strich'], ['stelle', 'Nur die Stelle']].map(([k, t]) =>
+      `<button class="txt" data-radierer="${k}" aria-pressed="${W.radierer === k}">${t}</button>`).join('') : breiten.map((w, i) => {
       const d = art === 'marker' ? 6 + i * 4 : Math.round(w * 2.2 + 3);
       return `<button data-w="${i}" aria-pressed="${!aus && i === W[art].w}" title="Strichstärke" aria-label="Strichstärke ${i + 1}"><span class="wdot" style="width:${d}px;height:${d}px"></span></button>`;
     }).join('');
@@ -168,13 +172,15 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     if (!b) return;
     const art = W.tool === 'marker' ? 'marker' : 'pen';
     if (b.dataset.sym) { einfuegen(b.dataset.sym); return; }
-    if (b.dataset.tool) { W.tool = b.dataset.tool; waehle(null); lasso = null; zeigeAuswahl(); }
+    if (b.dataset.radierer) W.radierer = b.dataset.radierer;
+    else if (b.dataset.tool) { W.tool = b.dataset.tool; waehle(null); lasso = null; zeigeAuswahl(); }
     else if (b.dataset.c) { W[art].c = +b.dataset.c; if (!['pen', 'marker', 'linie', 'rechteck', 'text'].includes(W.tool)) W.tool = art; }
     else if (b.dataset.w) { W[art].w = +b.dataset.w; if (!['pen', 'marker', 'linie', 'rechteck', 'text'].includes(W.tool)) W.tool = art; }
     else if (b.dataset.a === 'undo') rueckgaengig();
     else if (b.dataset.a === 'redo') wiederholen();
     else if (b.dataset.a === 'penonly') W.penOnly = !W.penOnly;
     else if (b.dataset.a === 'symbole') W.symbole = !W.symbole;
+    else if (b.dataset.a === 'seiten') { zeigeSeiten(); return; }
     else if (b.dataset.a === 'foto') { fotoInput.click(); return; }
     else if (b.dataset.a === 'export') { sichern().then(() => onExport()); return; }
     else if (b.dataset.a === 'loeschen') { onDelete?.(); return; }
@@ -357,11 +363,14 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
 
   // ---------- Rückgängig / Wiederholen ----------
   // Einträge: add {page, s} · erase {items:[{page,s,i}]} · obj {page, vorher, nachher}
+  //           striche {page, vorher, nachher} (Radierer) · seiten {vorher, nachher} (Seitenfolge)
   //           schieb {page, strokes, objIds, dx, dy} · gruppe {ops}
   const undo = [], redo = [];
   function anwenden(a, zurueck, betroffen) {
     if (a.op === 'gruppe') { for (const o of zurueck ? [...a.ops].reverse() : a.ops) anwenden(o, zurueck, betroffen); return; }
     if (a.op === 'obj') { a.page.objects = structuredClone(zurueck ? a.vorher : a.nachher); betroffen.add(a.page); return; }
+    if (a.op === 'striche') { a.page.strokes.splice(0, Infinity, ...(zurueck ? a.vorher : a.nachher)); betroffen.add(a.page); return; }
+    if (a.op === 'seiten') { seitenfolge(zurueck ? a.vorher : a.nachher); return; }
     if (a.op === 'add') {
       if (zurueck) { const i = a.page.strokes.indexOf(a.s); if (i >= 0) a.page.strokes.splice(i, 1); } else a.page.strokes.push(a.s);
       betroffen.add(a.page); return;
@@ -394,7 +403,28 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   // ---------- Schreiben ----------
   let cur = null, curId = null, drawn = 0;
 
+  // Nur die Stelle: Striche auftrennen, zwischen zwei Meldungen des Stifts lückenlos
+  function radiereStelle(e) {
+    const i = seiteBei(e);
+    if (i < 0) { cur.letzte = null; return; }
+    const p = pt(e, i), page = slots[i].p, R = 9 / scale, l = cur.letzte?.i === i ? cur.letzte : { ...p, i };
+    cur.letzte = { ...p, i };
+    const n = Math.max(1, Math.ceil(Math.hypot(p.x - l.x, p.y - l.y) / (R / 2)));
+    let weg = false;
+    for (let j = 1; j <= n; j++) {
+      const x = l.x + (p.x - l.x) * j / n, y = l.y + (p.y - l.y) * j / n;
+      for (let k = page.strokes.length - 1; k >= 0; k--) {
+        const s = page.strokes[k], teile = schneide(s, x, y, R);
+        if (!teile) continue;
+        if (!cur.stelle.has(page)) cur.stelle.set(page, [...page.strokes]);
+        page.strokes.splice(k, 1, ...teile.map(pts => ({ ...s, id: uid(), pts }))); weg = true;
+      }
+    }
+    if (weg) neuZeichnen(i);
+  }
+
   function radiere(e) {
+    if (cur.stelle) return radiereStelle(e);
     const i = seiteBei(e);
     if (i < 0) return;
     const p = pt(e, i), page = slots[i].p, R = 9 / scale;
@@ -413,7 +443,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     e.preventDefault();
     fang(e);
     curId = e.pointerId;
-    if (W.tool === 'eraser' || e.button === 5) { cur = { erase: true, removed: [], pi: i }; radiere(e); return; }
+    if (W.tool === 'eraser' || e.button === 5) { cur = { erase: true, removed: [], pi: i, ...(W.radierer === 'stelle' ? { stelle: new Map() } : {}) }; radiere(e); return; }
     const p = pt(e, i), art = W.tool === 'marker' ? 'marker' : 'pen';
     cur = {
       pi: i, finger: e.pointerType === 'touch',
@@ -511,6 +541,11 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     if (!cur) return;
     clearTimeout(cur.timer);
     if (cur.erase) {
+      if (cur.stelle?.size) {
+        const ops = [...cur.stelle].map(([page, vorher]) => ({ op: 'striche', page, vorher, nachher: [...page.strokes] }));
+        merkeSchritt(ops.length > 1 ? { op: 'gruppe', ops } : ops[0]);
+        for (const o of ops) geaendert(o.page);
+      }
       if (cur.removed.length) {
         merkeSchritt({ op: 'erase', items: cur.removed.reverse() });
         for (const p of new Set(cur.removed.map(r => r.page))) geaendert(p);
@@ -541,8 +576,10 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
     clearTimeout(cur.timer);
     const pi = cur.pi;
     if (cur.erase && cur.removed.length) { for (const { page, s, i } of [...cur.removed].reverse()) page.strokes.splice(i, 0, s); }
+    const stelle = cur.stelle;
     cur = null; curId = null;
     liveLeeren(true);
+    if (stelle) for (const [page, vorher] of stelle) { page.strokes.splice(0, Infinity, ...vorher); neuZeichnenSeite(page); }
     neuZeichnen(pi);
   }
 
@@ -914,18 +951,43 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   ctxBar.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) aktion(b.dataset.k); });
 
   // ---------- Neue Seite ----------
-  addBtn.addEventListener('click', async () => {
+  const springe = i => { if (tops[i] !== undefined) setze(offX, RAND - tops[i]); };
+  addBtn.addEventListener('click', () => {
     const letzte = [...pages].reverse().find(p => !p.bg);
-    const p = neueSeite(letzte?.paper || 'liniert');
-    try { await onAddPage(p); } catch (err) { zeigeStatus('Seite konnte nicht angelegt werden: ' + (err.message || err), true); return; }
-    pages.push(p);
-    const s = slotFuer(p);
-    slots.push(s);
-    stack.insertBefore(s.el, addBtn);
-    layout();
-    setze(offX, RAND - tops[tops.length - 1]);
-    zeichneLeiste();
+    aendereSeiten([...pages, neueSeite(letzte?.paper || 'liniert')]);
+    springe(slots.length - 1);
   });
+
+  // ---------- Seitenfolge (Übersicht, neue Seite, Rückgängig) ----------
+  let folge = Promise.resolve(); // Speichern der Seitenfolge, eins nach dem anderen
+  function seitenfolge(neu) {
+    const sicht = pages[mitte];
+    waehle(null); lasso = null; pan = null; stoppeSchwung();
+    for (const s of slots) for (const k of [...s.kacheln.values()]) abbauen(k);
+    const alt = new Map(slots.map(s => [s.p, s]));
+    slots.splice(0, Infinity, ...neu.map(p => { p.objects ||= []; return alt.get(p) || slotFuer(p); }));
+    const vorneNeu = pages[0] !== neu[0];
+    pages.splice(0, Infinity, ...neu);
+    stack.replaceChildren(...slots.map(s => s.el), addBtn);
+    mitte = 0; layout(null);
+    springe(Math.max(0, pages.indexOf(sicht)));
+    for (const p of offen) if (!pages.includes(p)) offen.delete(p); // gelöschte Seite nicht wieder anlegen
+    const liste = [...pages];
+    folge = folge.then(() => speichereSeiten.flush()).then(() => onSeiten(liste))
+      .catch(err => zeigeStatus('Seiten konnten nicht gespeichert werden: ' + (err.message || err), true));
+    if (vorneNeu) speichereVorschau();
+    zeichneLeiste();
+  }
+  function aendereSeiten(neu) {
+    if (cur) abbrechen();
+    merkeSchritt({ op: 'seiten', vorher: [...pages], nachher: [...neu] });
+    seitenfolge(neu);
+  }
+  function zeigeSeiten() {
+    if (cur) ende();
+    oeffneSeiten({ pages, aktuell: mitte, aendern: aendereSeiten, zurueck: rueckgaengig, neueSeite, springe });
+  }
+  seitenzahl.addEventListener('click', zeigeSeiten);
 
   // ---------- Blättern (ein Finger, mit Schwung), Zoomen (zwei Finger, Strg+Mausrad) ----------
   let pan = null, schwung = 0;
@@ -1014,7 +1076,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   root.querySelectorAll('.ed-blaettern').forEach(b => b.addEventListener('click', () => onBlaettern?.(+b.dataset.r)));
 
   // ---------- Zeiger-Ereignisse verteilen ----------
-  const aufKnopf = e => e.target.closest?.('.ed-add, .ed-ctx, .ed-zoom, .ed-blaettern');
+  const aufKnopf = e => e.target.closest?.('.ed-add, .ed-ctx, .ed-zoom, .ed-blaettern, .ed-seitenzahl');
   const onDown = e => {
     if (aufKnopf(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1083,7 +1145,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   }, { passive: false });
 
   const onKey = e => {
-    if (e.target === titel || e.target.closest?.('dialog')) return;
+    if (e.target === titel || e.target.closest?.('dialog') || document.querySelector('dialog[open]')) return;
     const k = e.key.toLowerCase();
     if ((k === 'delete' || k === 'backspace') && (sel || lasso)) { e.preventDefault(); aktion('del'); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? wiederholen() : rueckgaengig(); }
@@ -1113,7 +1175,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   }
   function zeigeStatus(t, istFehler = false) { fehler = istFehler; status.textContent = t; status.classList.toggle('fehler', istFehler); }
 
-  const sichern = () => Promise.all([speichereSeiten.flush(), speichereVorschau.flush()]);
+  const sichern = () => Promise.all([folge, speichereSeiten.flush(), speichereVorschau.flush()]);
   const onHidden = () => { if (document.visibilityState === 'hidden') sichern(); };
   document.addEventListener('visibilitychange', onHidden);
   window.addEventListener('pagehide', sichern);
@@ -1122,6 +1184,7 @@ export function openEditor(root, { note, pages, ordnerName, onBack, onTitle, onS
   ro.observe(view);
   zeichneLeiste();
   layout(null);
+  if (startSeite > 0) springe(Math.min(startSeite, slots.length) - 1);
 
   return {
     async close() {

@@ -124,4 +124,27 @@ export function trifft(s, x, y, r) {
   }
   return false;
 }
+// Radierer „nur die Stelle“: Strich am Kreis (x, y, r) auftrennen. null = nicht getroffen, sonst die Punktlisten der Reste
+export function schneide(s, x, y, r) {
+  if (!trifft(s, x, y, r)) return null;
+  const a = s.pts, n = a.length / 3, g = r + s.w / 2, teile = [];
+  const rd = v => Math.round(v * 10) / 10, drin = i => Math.hypot(a[i * 3] - x, a[i * 3 + 1] - y) < g;
+  let innen = drin(0), akt = innen ? [] : [a[0], a[1], a[2]];
+  for (let i = 0; i < n - 1; i++) {
+    const j = i * 3, ax = a[j], ay = a[j + 1], dx = a[j + 3] - ax, dy = a[j + 4] - ay;
+    const A = dx * dx + dy * dy, B = 2 * ((ax - x) * dx + (ay - y) * dy), C = (ax - x) ** 2 + (ay - y) ** 2 - g * g, D = B * B - 4 * A * C;
+    if (A && D > 0) for (const t of [(-B - Math.sqrt(D)) / (2 * A), (-B + Math.sqrt(D)) / (2 * A)]) {
+      if (t <= 0 || t >= 1) continue;
+      const p = [rd(ax + t * dx), rd(ay + t * dy), a[j + 2] + t * (a[j + 5] - a[j + 2])];
+      if (innen) akt = p; else { teile.push([...akt, ...p]); akt = []; }
+      innen = !innen;
+    }
+    const soll = drin(i + 1); // Rundung genau auf dem Kreis
+    if (soll !== innen) { if (soll) { teile.push(akt); akt = []; } innen = soll; }
+    if (!innen) akt.push(a[j + 3], a[j + 4], a[j + 5]);
+  }
+  if (akt.length) teile.push(akt);
+  const laenge = t => { let l = 0; for (let i = 3; i < t.length; i += 3) l += Math.hypot(t[i] - t[i - 3], t[i + 1] - t[i - 2]); return l; };
+  return teile.filter(t => laenge(t) >= 1); // Krümel weg
+}
 export const vergissBox = s => boxen.delete(s);

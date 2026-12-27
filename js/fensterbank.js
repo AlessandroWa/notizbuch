@@ -94,6 +94,13 @@ export function alsText(titel, ort, d) {
   return z.join('\n').trim();
 }
 
+// Für die Suche: Kundendaten und jede Zeile
+export function suchTexte(roh) {
+  if (!roh) return [];
+  const d = vollstaendig(roh);
+  return [Object.values(d.kunde).map(t => String(t).trim()).filter(Boolean).join(' · '), ...alsText('', '', d).split('\n')].map(t => ({ t: t.trim() })).filter(x => x.t);
+}
+
 // ---------- Bestellung und Lieferschein ----------
 export const pdfTitel = (n, art) => [DOKUMENTE[art], 'Fensterbänke', n.fensterbank?.kunde?.name?.trim(), n.fensterbank?.kunde?.ort?.trim()].filter(Boolean).join(' ');
 // Was für das Dokument noch fehlt (nur Hinweis, erstellen geht trotzdem)
